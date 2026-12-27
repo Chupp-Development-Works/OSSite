@@ -1,0 +1,43 @@
+import { resolve } from "node:path";
+import { SiteError } from "./errors.js";
+import { createApp } from "./server.js";
+import { Site } from "./store.js";
+
+const env = (name) => (process.env[name] ?? "").trim();
+const stop = (message) => {
+  console.error(message);
+  process.exit(1);
+};
+
+const bind = env("OSSITE_BIND") || "127.0.0.1";
+const port = Number(env("OSSITE_PORT") || 4400);
+const hosts = env("OSSITE_HOSTS").split(",").map((host) => host.trim()).filter(Boolean);
+const password = env("OSSITE_PASSWORD");
+const local = ["127.0.0.1", "localhost", "::1"].includes(bind);
+
+if (!Number.isInteger(port) || port < 1 || port > 65535) stop("OSSITE_PORT has to be a number from 1 to 65535.");
+if (password && password.length < 12) stop("OSSITE_PASSWORD needs at least 12 characters.");
+if (!password && (hosts.length || (!local && env("OSSITE_NO_PASSWORD") !== "1"))) {
+  stop("Other machines could open OSSite this way, so set OSSITE_PASSWORD first. It needs at least 12 characters.");
+}
+
+let site;
+try {
+  site = new Site(resolve(process.argv[2] || env("OSSITE_SITE") || "site"));
+} catch (error) {
+  if (error instanceof SiteError) stop(error.message);
+  throw error;
+}
+
+const app = createApp({
+  site, hosts, password,
+  cloudflare: { accountId: env("CLOUDFLARE_ACCOUNT_ID"), token: env("CLOUDFLARE_API_TOKEN") },
+});
+app.on("error", (error) => {
+  if (error.code === "EADDRINUSE") stop(`Port ${port} is in use. Close the other program, or set OSSITE_PORT to another number.`);
+  throw error;
+});
+app.listen(port, bind, () => {
+  console.log(`OSSite is open at http://localhost:${port}\nYour site is in ${site.root}\nPress Ctrl+C to stop.`);
+});
+for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => process.exit(0));

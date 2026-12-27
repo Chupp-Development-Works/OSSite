@@ -1,0 +1,20 @@
+{
+  "name": "ossite",
+  "version": "0.1.0",
+  "description": "A local-first website builder. Your site is a plain folder of files.",
+  "license": "AGPL-3.0-only",
+  "private": true,
+  "type": "module",
+  "homepage": "https://github.com/Chupp-Development-Works/OSSite",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Chupp-Development-Works/OSSite.git"
+  },
+  "engines": {
+    "node": ">=22.9.0"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/index.js",
+    "test": "node --test test/*.test.js"
+  }
+}

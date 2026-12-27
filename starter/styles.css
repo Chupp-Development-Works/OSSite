@@ -1,0 +1,182 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+.site {
+  background-color: #ffffff;
+  color: #1b2330;
+  font-family: system-ui, sans-serif;
+  font-size: 18px;
+  line-height: 1.6;
+}
+
+h1, h2, h3 {
+  margin: 0 0 16px 0;
+  line-height: 1.2;
+}
+
+h1 {
+  font-size: 48px;
+}
+
+h2 {
+  font-size: 28px;
+}
+
+h3 {
+  font-size: 22px;
+}
+
+p {
+  margin: 0 0 16px 0;
+}
+
+a {
+  color: #2456c4;
+}
+
+img {
+  max-width: 100%;
+  height: auto;
+}
+
+.site-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 32px;
+  padding: 20px 32px 20px 32px;
+  border-bottom: 1px solid #dfe4ec;
+}
+
+.site-name {
+  color: #1b2330;
+  font-size: 20px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.site-menu {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+}
+
+.site-menu a {
+  color: #56617a;
+  text-decoration: none;
+}
+
+.site-menu a:hover {
+  color: #1b2330;
+  text-decoration: underline;
+}
+
+.site-menu a[aria-current] {
+  color: #1b2330;
+  font-weight: 600;
+}
+
+.site-footer {
+  padding: 40px 32px 40px 32px;
+  border-top: 1px solid #dfe4ec;
+  color: #56617a;
+  font-size: 16px;
+  text-align: center;
+}
+
+.section {
+  padding: 72px 32px 72px 32px;
+}
+
+.hero {
+  padding: 112px 32px 112px 32px;
+  background-color: #f2f4f8;
+}
+
+.wrap {
+  max-width: 1080px;
+  margin: 0 auto 0 auto;
+}
+
+.lead {
+  max-width: 640px;
+  color: #56617a;
+  font-size: 22px;
+}
+
+.button {
+  display: inline-block;
+  padding: 12px 24px 12px 24px;
+  border-radius: 8px;
+  background-color: #1b2330;
+  color: #ffffff;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.columns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 32px;
+}
+
+.column {
+  flex: 1 1 240px;
+  min-width: 0;
+  min-height: 48px;
+}
+
+.card {
+  padding: 28px 28px 28px 28px;
+  border: 1px solid #dfe4ec;
+  border-radius: 12px;
+  background-color: #ffffff;
+}
+
+.quote {
+  margin: 0 0 16px 0;
+  padding: 0 0 0 24px;
+  border-left: 4px solid #dfe4ec;
+  font-size: 22px;
+}
+
+.divider {
+  height: 1px;
+  margin: 32px 0 32px 0;
+  border: 0;
+  background-color: #dfe4ec;
+}
+
+.spacer {
+  height: 48px;
+}
+
+.video {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border: 0;
+}
+
+@media (max-width: 600px) {
+  h1 {
+    font-size: 36px;
+  }
+
+  .section {
+    padding: 48px 20px 48px 20px;
+  }
+
+  .hero {
+    padding: 72px 20px 72px 20px;
+  }
+
+  .site-header {
+    padding: 16px 20px 16px 20px;
+  }
+}

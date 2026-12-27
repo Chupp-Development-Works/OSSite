@@ -1,0 +1,6 @@
+.git
+.env
+site
+test
+docs/*.png
+node_modules

@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="ossite-page" content="__TOKEN__">
+<title>OSSite</title>
+<link rel="icon" href="/editor/icon.svg">
+<link rel="stylesheet" href="/editor/grapes.min.css">
+<link rel="stylesheet" href="/editor/editor.css">
+</head>
+<body>
+<aside>
+  <div class="brand"><img src="/editor/mark.svg" alt="" width="34" height="34"><span class="word">OS<b>Site</b></span></div>
+  <div class="pages">
+    <div class="list-top"><h2 id="site-name">Pages</h2><button type="button" id="add-page">Add a page</button></div>
+    <nav id="page-list" aria-label="Pages"></nav>
+  </div>
+  <div class="side-end">
+    <button type="button" id="open-settings">Site settings</button>
+    <button type="button" id="open-export">Export files</button>
+    <p id="version"></p>
+  </div>
+</aside>
+
+<main>
+  <header class="bar">
+    <div class="here"><h1 id="page-title">Loading</h1><button type="button" class="quiet" id="open-page">Page settings</button></div>
+    <div class="group" role="group" aria-label="Screen size">
+      <button type="button" data-device="desktop" aria-pressed="true">Desktop</button>
+      <button type="button" data-device="tablet" aria-pressed="false">Tablet</button>
+      <button type="button" data-device="phone" aria-pressed="false">Phone</button>
+    </div>
+    <div class="actions">
+      <span id="saved" role="status"></span>
+      <button type="button" class="quiet" id="undo">Undo</button>
+      <button type="button" class="quiet" id="redo">Redo</button>
+      <button type="button" id="preview">Preview</button>
+      <button type="button" class="primary" id="publish">Publish</button>
+    </div>
+  </header>
+  <div id="notice" role="alert" hidden><p></p><button type="button" hidden></button></div>
+  <div id="canvas"></div>
+</main>
+
+<section class="tools" aria-label="Tools">
+  <div class="tabs" role="tablist">
+    <button type="button" role="tab" id="tab-blocks" aria-controls="blocks" aria-selected="true">Add</button>
+    <button type="button" role="tab" id="tab-style" aria-controls="style" aria-selected="false" tabindex="-1">Style</button>
+    <button type="button" role="tab" id="tab-options" aria-controls="options" aria-selected="false" tabindex="-1">Options</button>
+    <button type="button" role="tab" id="tab-layers" aria-controls="layers" aria-selected="false" tabindex="-1">Layers</button>
+  </div>
+  <div class="tool" id="blocks" role="tabpanel" aria-labelledby="tab-blocks"><p class="hint">Drag a block onto the page.</p></div>
+  <div class="tool" id="style" role="tabpanel" aria-labelledby="tab-style" hidden>
+    <p class="hint">Select something on the page to style it. A name such as <strong>button</strong> styles every one on your site.</p>
+    <div id="selectors"></div>
+    <div id="styles"></div>
+  </div>
+  <div class="tool" id="options" role="tabpanel" aria-labelledby="tab-options" hidden><p class="hint">Select a link, image or video on the page to change where it leads or what it shows.</p><div id="traits"></div></div>
+  <div class="tool" id="layers" role="tabpanel" aria-labelledby="tab-layers" hidden></div>
+</section>
+
+<dialog id="dialog-add"><form method="dialog">
+  <h2>Add a page</h2>
+  <label>Name<input name="title" required maxlength="120" autocomplete="off"></label>
+  <label>Address<span class="address"><input name="slug" required maxlength="60" pattern="[a-z0-9]([a-z0-9\-]*[a-z0-9])?" autocomplete="off" spellcheck="false"><span>.html</span></span></label>
+  <label class="check"><input type="checkbox" name="menu" checked>Add it to the menu in the header</label>
+  <p class="error" role="alert"></p>
+  <div class="buttons"><button type="button" data-close>Cancel</button><button class="primary">Add page</button></div>
+</form></dialog>
+
+<dialog id="dialog-page"><form method="dialog">
+  <h2>Page settings</h2>
+  <label>Name<input name="title" required maxlength="120" autocomplete="off"></label>
+  <label id="page-address">Address<span class="address"><input name="slug" required maxlength="60" pattern="[a-z0-9]([a-z0-9\-]*[a-z0-9])?" autocomplete="off" spellcheck="false"><span>.html</span></span><small>Links to this page on your site change with it.</small></label>
+  <label>Description<textarea name="description" rows="3" maxlength="400"></textarea><small>Search engines can show this under the page's name.</small></label>
+  <p class="error" role="alert"></p>
+  <div class="buttons"><button type="button" class="danger" id="delete-page">Delete page</button><button type="button" data-close>Cancel</button><button class="primary">Save</button></div>
+</form></dialog>
+
+<dialog id="dialog-settings" class="wide"><form method="dialog">
+  <h2>Site settings</h2>
+  <div class="pair">
+    <label>Site name<input name="name" required maxlength="120" autocomplete="off"></label>
+    <label>Language code<input name="language" required maxlength="20" autocomplete="off" spellcheck="false"></label>
+  </div>
+  <label>Cloudflare Pages project<input name="project" maxlength="58" pattern="[a-z0-9]([a-z0-9\-]*[a-z0-9])?" autocomplete="off" spellcheck="false"><small>The start of your address, such as <strong>my-site</strong> in my-site.pages.dev.</small></label>
+  <label>Your own CSS<textarea name="css" class="code" rows="7" spellcheck="false"></textarea><small>Saved in custom.css. The editor never changes it, and it wins over the Style tab.</small></label>
+  <label>Code for every page<textarea name="head" class="code" rows="5" spellcheck="false"></textarea><small>Goes in the head of each page, such as a tab icon or a visitor counter. It runs in the preview and on your website, not in the editor.</small></label>
+  <p class="error" role="alert"></p>
+  <div class="buttons"><button type="button" data-close>Cancel</button><button class="primary">Save</button></div>
+</form></dialog>
+
+<dialog id="dialog-code" class="wide"><form method="dialog">
+  <h2>Custom code</h2>
+  <label>HTML, CSS or JavaScript<textarea name="code" class="code" rows="14" spellcheck="false"></textarea><small>It runs in the preview and on your website, not in the editor.</small></label>
+  <div class="buttons"><button type="button" data-close>Cancel</button><button class="primary">Save</button></div>
+</form></dialog>
+
+<dialog id="dialog-ask"><form method="dialog">
+  <h2></h2>
+  <div class="message"></div>
+  <div class="buttons"><button type="button" data-close>Cancel</button><button class="primary" value="yes"></button></div>
+</form></dialog>
+
+<script src="/editor/grapes.min.js"></script>
+<script type="module" src="/editor/editor.js"></script>
+</body>
+</html>

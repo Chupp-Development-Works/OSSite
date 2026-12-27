@@ -1,0 +1,303 @@
+import { createHash } from "node:crypto";
+import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { fromBoxes, toBoxes } from "./code.js";
+import { SiteError } from "./errors.js";
+import { addMenuLink, linksTo, removeMenuLinks, renameLinks } from "./links.js";
+import { tidyCss, tidyHtml } from "./tidy.js";
+
+const STARTER = fileURLToPath(new URL("../starter", import.meta.url));
+
+/** Files a site can hold, and what they're served as. */
+export const ASSET_TYPES = {
+  png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", avif: "image/avif",
+  svg: "image/svg+xml", ico: "image/x-icon", mp4: "video/mp4", webm: "video/webm", mp3: "audio/mpeg",
+  woff: "font/woff", woff2: "font/woff2", pdf: "application/pdf",
+};
+/** Cloudflare Pages takes files up to this size. */
+export const MAX_ASSET = 25 * 1024 * 1024;
+
+const SLUG = /^[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?$/;
+const ASSET = /^[a-z0-9][a-z0-9_-]{0,80}\.([a-z0-9]{2,5})$/;
+// Windows can't make files with these names, whatever their extension.
+const RESERVED = /^(?:con|prn|aux|nul|com\d|lpt\d)$/;
+const PROJECT = /^[a-z0-9](?:[a-z0-9-]{0,56}[a-z0-9])?$/;
+
+export const isSlug = (slug) => typeof slug === "string" && SLUG.test(slug) && !RESERVED.test(slug);
+
+function checkSlug(slug) {
+  if (!isSlug(slug)) throw new SiteError("A page's address can only have lowercase letters, numbers and dashes.");
+  return slug;
+}
+
+function text(value, name, max) {
+  if (typeof value !== "string") throw new SiteError(`${name} is missing.`);
+  if (value.length > max) throw new SiteError(`${name} is too long. The limit is ${max.toLocaleString("en")} characters.`);
+  return value;
+}
+
+function line(value, name, max) {
+  const clean = text(value, name, max).replace(/\s+/g, " ").trim();
+  return clean;
+}
+
+/**
+ * One website, as a folder of plain files. It reads the files every time and keeps nothing
+ * in memory, so you can edit them by hand or with Git while OSSite is open.
+ */
+export class Site {
+  constructor(folder) {
+    if (!existsSync(folder) || readdirSync(folder).every((name) => name === ".git" || name === ".gitkeep")) {
+      mkdirSync(folder, { recursive: true });
+      cpSync(STARTER, folder, { recursive: true });
+      // Under its real name, it would also apply to the starter in OSSite's own repository.
+      renameSync(join(folder, "gitignore"), join(folder, ".gitignore"));
+    }
+    this.root = realpathSync(folder);
+    if (!existsSync(join(this.root, "site.json"))) {
+      throw new SiteError(`${this.root} has files in it, but no site.json. Choose an empty folder, or one that OSSite made.`);
+    }
+    this.info();
+  }
+
+  /**
+   * The path of a file in the site. A site can come from someone else's fork, so a link in it
+   * that points out of the folder is refused: it could put your private files on the web.
+   */
+  path(...parts) {
+    let path = this.root;
+    for (const part of parts) {
+      if (!part || part === "." || part === ".." || /[\\/\0]/.test(part)) throw new SiteError("That isn't a file in this site.");
+      path = join(path, part);
+      if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) {
+        throw new SiteError(`${parts.join("/")} is a link to another place. Replace it with a real file.`);
+      }
+    }
+    return path;
+  }
+
+  read(...parts) {
+    const path = this.path(...parts);
+    if (!existsSync(path)) throw new SiteError(`${parts.join("/")} is missing from the site's folder.`, 404, "missing_file");
+    return readFileSync(path, "utf8");
+  }
+
+  readOptional(...parts) {
+    return existsSync(this.path(...parts)) ? this.read(...parts) : "";
+  }
+
+  /** Writes beside the file first, so a crash can't leave half a page. */
+  write(parts, content) {
+    const path = this.path(...parts);
+    mkdirSync(dirname(path), { recursive: true });
+    const beside = `${path}.new`;
+    writeFileSync(beside, content);
+    renameSync(beside, path);
+  }
+
+  info() {
+    let info;
+    try {
+      info = JSON.parse(this.read("site.json"));
+    } catch (error) {
+      if (error instanceof SiteError) throw error;
+      throw new SiteError(`site.json isn't valid JSON: ${error.message}`);
+    }
+    const pages = Array.isArray(info?.pages) ? info.pages : [];
+    const slugs = pages.map((page) => page?.slug);
+    if (!slugs.every(isSlug) || new Set(slugs).size !== slugs.length || !slugs.includes("index")) {
+      throw new SiteError('The pages in site.json need a different "slug" each, and one of them has to be "index".');
+    }
+    return {
+      name: String(info.name ?? "My site"),
+      language: String(info.language ?? "en"),
+      project: String(info.project ?? ""),
+      pages: pages.map((page) => ({ slug: page.slug, title: String(page.title ?? page.slug), description: String(page.description ?? "") })),
+    };
+  }
+
+  writeInfo(info) {
+    this.write(["site.json"], JSON.stringify(info, null, 2) + "\n");
+  }
+
+  find(info, slug) {
+    const page = info.pages.find((one) => one.slug === slug);
+    if (!page) throw new SiteError("That page doesn't exist any more.", 404, "missing_page");
+    return page;
+  }
+
+  // Pages
+
+  files(slug) {
+    this.find(this.info(), slug);
+    return {
+      page: this.read("pages", `${slug}.html`),
+      header: this.read("blocks", "header.html"),
+      footer: this.read("blocks", "footer.html"),
+      css: this.read("styles.css"),
+    };
+  }
+
+  /** Changes whenever one of the files does, whoever changed it. */
+  revision(files) {
+    return createHash("sha256").update(JSON.stringify([files.page, files.header, files.footer, files.css])).digest("hex");
+  }
+
+  /** A page as the editor opens it. */
+  open(slug) {
+    const files = this.files(slug);
+    return {
+      page: toBoxes(files.page), header: toBoxes(files.header), footer: toBoxes(files.footer), css: files.css,
+      revision: this.revision(files),
+    };
+  }
+
+  save(slug, body) {
+    const before = this.files(slug);
+    const next = {
+      page: tidyHtml(fromBoxes(text(body.page, "The page", 5e6))),
+      header: tidyHtml(fromBoxes(text(body.header, "The header", 1e6))),
+      footer: tidyHtml(fromBoxes(text(body.footer, "The footer", 1e6))),
+      css: tidyCss(text(body.css, "The styles", 5e6)),
+    };
+    if (body.revision !== this.revision(before)) {
+      throw new SiteError("This page was changed somewhere else after you opened it, such as in another tab.", 409, "changed_elsewhere");
+    }
+    const paths = { page: ["pages", `${slug}.html`], header: ["blocks", "header.html"], footer: ["blocks", "footer.html"], css: ["styles.css"] };
+    for (const part of Object.keys(paths)) if (next[part] !== before[part]) this.write(paths[part], next[part]);
+    return { revision: this.revision(next) };
+  }
+
+  addPage({ title, slug, menu }) {
+    const info = this.info();
+    const name = line(title, "The page's name", 120);
+    if (!name) throw new SiteError("Give the page a name.");
+    checkSlug(slug);
+    if (info.pages.some((page) => page.slug === slug)) throw new SiteError("There's already a page with that address.", 409, "taken");
+    const heading = name.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+    this.write(["pages", `${slug}.html`], `<main>\n<section class="section">\n<div class="wrap"><h1>${heading}</h1>\n<p>Write something here, or drag in a block.</p></div></section>\n</main>\n`);
+    this.writeInfo({ ...info, pages: [...info.pages, { slug, title: name, description: "" }] });
+    if (menu) this.write(["blocks", "header.html"], addMenuLink(this.read("blocks", "header.html"), slug, name));
+    return { slug };
+  }
+
+  /** Every file that can hold a link. */
+  linkFiles(info) {
+    return [...info.pages.map((page) => ["pages", `${page.slug}.html`]), ["blocks", "header.html"], ["blocks", "footer.html"]];
+  }
+
+  updatePage(slug, { title, description, slug: next = slug }) {
+    const info = this.info();
+    const page = this.find(info, slug);
+    const name = line(title, "The page's name", 120);
+    if (!name) throw new SiteError("Give the page a name.");
+    page.title = name;
+    page.description = line(description, "The description", 400);
+    if (next !== slug) {
+      if (slug === "index") throw new SiteError("The home page keeps its address.");
+      checkSlug(next);
+      if (info.pages.some((one) => one.slug === next)) throw new SiteError("There's already a page with that address.", 409, "taken");
+      for (const file of this.linkFiles(info)) {
+        const before = this.read(...file);
+        const after = renameLinks(before, slug, next);
+        if (after !== before) this.write(file, after);
+      }
+      renameSync(this.path("pages", `${slug}.html`), this.path("pages", `${next}.html`));
+      page.slug = next;
+    }
+    this.writeInfo(info);
+    return { slug: next };
+  }
+
+  /** The names of the pages with a link to this one in their own content. */
+  linkedFrom(slug) {
+    return this.info().pages.filter((page) => page.slug !== slug && linksTo(this.read("pages", `${page.slug}.html`), slug)).map((page) => page.title);
+  }
+
+  deletePage(slug) {
+    const info = this.info();
+    this.find(info, slug);
+    if (slug === "index") throw new SiteError("A site needs its home page.");
+    for (const file of [["blocks", "header.html"], ["blocks", "footer.html"]]) {
+      const before = this.read(...file);
+      const after = removeMenuLinks(before, slug);
+      if (after !== before) this.write(file, after);
+    }
+    this.writeInfo({ ...info, pages: info.pages.filter((page) => page.slug !== slug) });
+    rmSync(this.path("pages", `${slug}.html`), { force: true });
+  }
+
+  // Settings
+
+  settings() {
+    const { pages, ...info } = this.info();
+    return { ...info, css: this.readOptional("custom.css"), head: this.readOptional("head.html") };
+  }
+
+  saveSettings(body) {
+    const info = this.info();
+    const project = line(body.project, "The Cloudflare project", 58);
+    if (project && !PROJECT.test(project)) throw new SiteError("A Cloudflare project's name can only have lowercase letters, numbers and dashes.");
+    const language = line(body.language, "The language", 20);
+    if (!/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(language)) throw new SiteError('The language has to be a code, such as "en" or "es-MX".');
+    this.writeInfo({ ...info, name: line(body.name, "The site's name", 120) || "My site", language, project });
+    for (const [file, value, name] of [["custom.css", body.css, "Your CSS"], ["head.html", body.head, "The code for every page"]]) {
+      if (text(value, name, 1e6) !== this.readOptional(file)) this.write([file], value);
+    }
+  }
+
+  // Images and other files
+
+  assets() {
+    const folder = this.path("assets");
+    if (!existsSync(folder)) return [];
+    return readdirSync(folder, { withFileTypes: true }).filter((file) => file.isFile() && ASSET_TYPES[ASSET.exec(file.name)?.[1]]).map((file) => file.name).sort();
+  }
+
+  assetPath(name) {
+    if (!ASSET_TYPES[ASSET.exec(name)?.[1]]) throw new SiteError("That isn't a file in this site.", 404, "missing_file");
+    const path = this.path("assets", name);
+    if (!lstatSync(path, { throwIfNoEntry: false })?.isFile()) throw new SiteError("That file doesn't exist any more.", 404, "missing_file");
+    return path;
+  }
+
+  addAsset(original, bytes) {
+    const dot = original.lastIndexOf(".");
+    const extension = original.slice(dot + 1).toLowerCase();
+    if (dot < 1 || !ASSET_TYPES[extension]) throw new SiteError(`${original} can't be added. These work: ${Object.keys(ASSET_TYPES).join(", ")}.`);
+    if (!bytes.length) throw new SiteError(`${original} is empty.`);
+    const base = original.slice(0, dot).normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^[-_]+|[-_]+$/g, "").slice(0, 60) || "file";
+    const stem = RESERVED.test(base) ? `${base}-file` : base;
+    let name = `${stem}.${extension}`;
+    for (let i = 2; existsSync(this.path("assets", name)); i++) {
+      if (readFileSync(this.assetPath(name)).equals(bytes)) return name;
+      name = `${stem}-${i}.${extension}`;
+    }
+    this.write(["assets", name], bytes);
+    return name;
+  }
+
+  deleteAsset(name) {
+    const path = this.assetPath(name);
+    const info = this.info();
+    const used = [...info.pages.map((page) => ["pages", `${page.slug}.html`]), ["blocks", "header.html"], ["blocks", "footer.html"], ["styles.css"], ["custom.css"], ["head.html"]]
+      .filter((file) => this.readOptional(...file).includes(`assets/${name}`)).map((file) => file.join("/"));
+    if (used.length) throw new SiteError(`${name} is still used in ${used.join(", ")}. Take it out there first.`, 409, "in_use");
+    rmSync(path);
+  }
+
+  // Things about this copy only. Git ignores them, so a fork starts without them.
+
+  local() {
+    try {
+      return JSON.parse(this.readOptional(".ossite", "local.json") || "{}");
+    } catch {
+      return {};
+    }
+  }
+
+  writeLocal(values) {
+    this.write([".ossite", "local.json"], JSON.stringify({ ...this.local(), ...values }, null, 2) + "\n");
+  }
+}

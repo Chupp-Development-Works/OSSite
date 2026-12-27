@@ -1,0 +1,17 @@
+{
+  "name": "My site",
+  "language": "en",
+  "project": "",
+  "pages": [
+    {
+      "slug": "index",
+      "title": "Home",
+      "description": ""
+    },
+    {
+      "slug": "about",
+      "title": "About",
+      "description": ""
+    }
+  ]
+}
