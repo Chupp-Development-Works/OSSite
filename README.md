@@ -11,7 +11,7 @@ Your site is a plain folder of files. You can read it, change it by hand, keep i
 ## Contents
 
 - [What it does](#what-it-does)
-- [Install](#install): [on your computer](#on-your-computer), [with Docker](#with-docker), [first steps](#first-steps)
+- [Install](#install): [on your computer](#on-your-computer), [with Docker](#with-docker), [on a server](#on-a-server), [first steps](#first-steps)
 - [Edit your site](#edit-your-site): [pages](#pages), [header and footer](#header-and-footer), [styles](#styles), [images](#images), [your own code](#your-own-code)
 - [Your site's folder](#your-sites-folder)
 - [Export it](#export-it)
@@ -39,7 +39,7 @@ Your site is a plain folder of files. You can read it, change it by hand, keep i
 
 ### On your computer
 
-You need [Node.js](https://nodejs.org) 22.9 or newer. There's nothing else to install.
+You need [Node.js](https://nodejs.org) 22.9 or newer, which comes with `npm`. There's nothing else to install. On a Debian server, use [Docker](#on-a-server) instead: the Node.js that Debian comes with is too old.
 
 1. Get OSSite:
 
@@ -74,6 +74,18 @@ docker compose up -d --build
 ```
 
 Then open <http://localhost:4400>. Your site is in the folder `site`. It keeps running, also after a reboot, until you run `docker compose stop`.
+
+### On a server
+
+This runs OSSite in Docker on a Debian or Ubuntu server, for you to open from other machines on your network. You need [Docker](https://docs.docker.com/engine/install/), and you run it as root:
+
+```sh
+git clone https://github.com/Chupp-Development-Works/OSSite
+cd OSSite
+bash install/docker.sh
+```
+
+It makes a password, prints the address to open, and starts by itself with the server. If the server is a Proxmox container, also turn on **Start at boot** in that container's **Options**.
 
 ### First steps
 
@@ -194,12 +206,13 @@ git pull
 npm start
 ```
 
-With Docker, run `git pull`, then `docker compose up -d --build`. Your site's folder isn't touched.
+With Docker, run `git pull`, then `docker compose up -d --build`. On a server, run `git pull`, then `bash install/docker.sh`. Your site isn't changed.
 
 ## Troubleshooting
 
 | Problem | What to do |
 | --- | --- |
+| `npm: command not found` | Node.js isn't installed. Get it from [nodejs.org](https://nodejs.org), or use [Docker](#on-a-server). |
 | "Port 4400 is in use" | Close the other program, or put `OSSITE_PORT=4401` in `.env` and open that port instead. |
 | `bad option: --env-file-if-exists` | Your Node.js is too old. Install 22.9 or newer. |
 | "has files in it, but no site.json" | OSSite only opens an empty folder or one it made. Choose another folder. |
