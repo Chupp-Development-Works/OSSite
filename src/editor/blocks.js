@@ -1,3 +1,5 @@
+import { sections } from "./sections.js";
+
 /** The blocks on the Add tab. Their looks come from styles.css in the site's own folder. */
 const icon = (body) => `<svg viewBox="0 0 48 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 const lines = (x, y, w) => `<path d="M${x} ${y}h${w}M${x} ${y + 6}h${Math.round(w * 0.7)}"/>`;
@@ -7,7 +9,27 @@ const card = (title) => `<div class="column card"><h3>${title}</h3><p>Tell peopl
 const section = (content, extra = "") => `<section class="section${extra}"><div class="wrap">${content}</div></section>`;
 
 export const blocks = [
-  ["Sections", [
+  ["Tops of pages", [
+    ["hero-picture", "With a picture", icon('<rect x="4" y="3" width="40" height="26" rx="3"/><path d="M9 11h13" stroke-width="3"/><path d="M9 17h10"/><rect x="27" y="9" width="13" height="14" rx="2" fill="currentColor"/>'), sections.heroPicture],
+    ["hero-center", "Centered", icon('<rect x="4" y="3" width="40" height="26" rx="3"/><path d="M15 10h18" stroke-width="3"/><path d="M18 15h12"/><path d="M13 29v-8h22v8" fill="currentColor"/>'), sections.heroCenter],
+    ["hero-code", "With code", icon('<rect x="4" y="3" width="40" height="26" rx="3"/><path d="M9 11h11" stroke-width="3"/><path d="M9 17h9"/><path d="m31 11-4 5 4 5M36 11l4 5-4 5"/>'), sections.heroCode],
+    ["hero-type", "Big words", icon('<path d="M6 9h36M6 17h26" stroke-width="5"/><path d="M6 26h14"/>'), sections.bigType],
+  ]],
+  ["Ready-made sections", [
+    ["features", "Six features", icon('<path d="M6 7h8M20 7h8M34 7h8M6 19h8M20 19h8M34 19h8" stroke-width="5"/><path d="M6 13h8M20 13h8M34 13h8M6 25h8M20 25h8M34 25h8"/>'), sections.features],
+    ["tiles", "Tiles", icon('<rect x="4" y="4" width="25" height="11" rx="2"/><rect x="33" y="4" width="11" height="11" rx="2" fill="currentColor"/><rect x="4" y="19" width="11" height="10" rx="2"/><rect x="19" y="19" width="25" height="10" rx="2"/>'), sections.tiles],
+    ["picture", "Words and picture", icon('<path d="M5 10h16M5 16h16M5 22h10"/><rect x="27" y="6" width="17" height="20" rx="2"/>'), sections.picture],
+    ["code-section", "Words and code", icon('<path d="M5 10h14M5 16h14M5 22h9"/><rect x="24" y="6" width="20" height="20" rx="2"/><path d="m31 13-3 3 3 3M37 13l3 3-3 3"/>'), sections.code],
+    ["names", "Names in a row", icon('<path d="M4 16h8M16 16h7M27 16h6M37 16h7" stroke-width="4"/>'), sections.names],
+    ["stats", "Numbers", icon('<path d="M10 9v14M7 11l3-2M21 9h6l-4 14M36 9a4 7 0 1 0 0 14 4 7 0 1 0 0-14"/>'), sections.stats],
+    ["steps", "Steps", icon('<circle cx="10" cy="11" r="5"/><circle cx="24" cy="11" r="5"/><circle cx="38" cy="11" r="5"/><path d="M5 23h10M19 23h10M33 23h10"/>'), sections.steps],
+    ["pricing", "Prices", icon('<rect x="4" y="8" width="11" height="18" rx="2"/><rect x="18" y="4" width="12" height="24" rx="2" fill="currentColor"/><rect x="33" y="8" width="11" height="18" rx="2"/>'), sections.pricing],
+    ["said", "What someone said", icon('<path d="M10 20h6v-7h-6zM10 13c0-3 2-5 5-5M21 20h6v-7h-6zM21 13c0-3 2-5 5-5M33 20h8"/>'), sections.said],
+    ["questions", "Questions", icon('<path d="M6 8h28M6 16h28M6 24h28M40 7v3M40 15v3M40 23v3"/>'), sections.questions],
+    ["call", "Last nudge", icon('<rect x="4" y="5" width="40" height="22" rx="5"/><path d="M14 12h20"/><rect x="18" y="17" width="12" height="5" rx="1" fill="currentColor"/>'), sections.call],
+    ["foot", "Footer columns", icon('<path d="M4 9h13M22 9h5M31 9h5M40 9h4M4 15h10M22 15h5M31 15h5M40 15h4M22 21h5M31 21h5"/>'), sections.foot],
+  ]],
+  ["Simple sections", [
     ["section", "Empty section", icon('<rect x="4" y="5" width="40" height="22" rx="3" stroke-dasharray="4 4"/>'), '<section class="section"><div class="wrap"></div></section>'],
     ["hero", "Big heading", icon('<rect x="4" y="3" width="40" height="26" rx="3"/><path d="M11 11h22" stroke-width="4"/><path d="M11 17h16"/><rect x="11" y="21" width="10" height="4" rx="1" fill="currentColor"/>'),
       section('<h1>Say what you do here</h1><p class="lead">Add a sentence or two about who it\'s for.</p><a class="button" href="index.html">Read more</a>', " hero")],

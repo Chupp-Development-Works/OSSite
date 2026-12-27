@@ -6,8 +6,11 @@ import { test } from "node:test";
 import { blake3 } from "../src/blake3.js";
 import { build, exportSite } from "../src/build.js";
 import { fromBoxes, toBoxes } from "../src/code.js";
+import { START, complete, contrast, recolor } from "../src/editor/brand.js";
+import { designs, looks, sections } from "../src/editor/sections.js";
 import { parseLink, renameLinks } from "../src/links.js";
 import { isSlug, Site } from "../src/store.js";
+import { templates } from "../src/templates.js";
 import { tidyCss, tidyHtml } from "../src/tidy.js";
 
 function newSite(t) {
@@ -232,4 +235,43 @@ test("the hash is BLAKE3", () => {
     3073: "7124b49501012f81cc7f11ca069ec9226cecb8a2c850cfe644e327d22d3e1cd3", 102400: "bc3e3d41a1146b069abffad3c0d44860cf664390afce4d9661f7902e7943e085",
   };
   for (const [length, hash] of Object.entries(known)) assert.equal(blake3(Uint8Array.from({ length }, (_, i) => i % 251)), hash, length);
+});
+
+test("the tab icon is in every page, and can't be deleted while it's used", (t) => {
+  const { site } = newSite(t);
+  site.addAsset("icon.png", Buffer.from("x"));
+  assert.throws(() => site.saveSettings({ icon: "other.png" }));
+  site.saveSettings({ icon: "icon.png" });
+  assert.equal(site.settings().name, "My site", "settings that aren't given stay");
+  assert.match(build(site).files.get("about.html")().toString(), /<link rel="icon" href="assets\/icon\.png">/);
+  assert.throws(() => site.deleteAsset("icon.png"), refused("in_use"));
+});
+
+test("a page can start from any template", (t) => {
+  const { site } = newSite(t);
+  for (const template of Object.keys(templates)) {
+    site.addPage({ title: "A <b> page", slug: `new-${template}`, menu: false, template });
+    assert.match(site.open(`new-${template}`).page, /<h1>A &lt;b&gt; page<\/h1>/);
+  }
+  assert.throws(() => site.addPage({ title: "x", slug: "x", menu: false, template: "constructor" }));
+});
+
+test("a color theme can be changed and changed back", () => {
+  const rules = Object.fromEntries([...readFileSync(new URL("../src/editor/sections.css", import.meta.url), "utf8").matchAll(/(\.[\w. -]+) \{ ([^{}]+) \}/g)].map(([, name, body]) => [name, Object.fromEntries(body.split(";").filter((one) => one.trim()).map((one) => one.split(/:(.*)/s).map((part) => part.trim())))]));
+  let from = START;
+  const move = (now, to) => Object.fromEntries(Object.entries(now).map(([name, style]) => [name, recolor(name, style, from, to)]));
+  let now = rules;
+  for (const look of [...Object.values(looks), looks.Ink]) {
+    const to = complete(look);
+    now = move(now, to);
+    from = to;
+    for (const [a, b] of [[to.text, to.background], [to.soft, to.background], [to.soft, to.tint], [to.text, to.tint]]) assert.ok(contrast(a, b) >= 4.5, `${JSON.stringify(look)}: ${a} on ${b}`);
+  }
+  assert.deepEqual(now, Object.fromEntries(Object.entries(rules).map(([name, style]) => [name, recolor(name, style, START, from)])));
+});
+
+test("every section a design uses is there, with its looks", () => {
+  const css = readFileSync(new URL("../src/editor/sections.css", import.meta.url), "utf8") + readFileSync(new URL("../starter/styles.css", import.meta.url), "utf8");
+  for (const design of designs) for (const part of design.parts) assert.ok(sections[part] && looks[design.look], part);
+  for (const html of Object.values(sections)) for (const [, names] of html.matchAll(/class="([^"]+)"/g)) for (const name of names.split(" ")) assert.ok(css.includes(`.${name}`), name);
 });

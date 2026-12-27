@@ -9,12 +9,12 @@ import { MAX_ASSET } from "./store.js";
  * https://developers.cloudflare.com/api/resources/pages/subresources/assets/
  * The size of each batch is the one Cloudflare's own Wrangler uses.
  */
-const API = "https://api.cloudflare.com/client/v4";
+export const API = "https://api.cloudflare.com/client/v4";
 const BATCH_BYTES = 40 * 1024 * 1024;
 const BATCH_FILES = 1000;
 const MAX_FILES = 20_000;
 
-class CloudflareError extends Error {
+export class CloudflareError extends Error {
   constructor(message, status, code) {
     super(message);
     this.status = status;
@@ -24,7 +24,7 @@ class CloudflareError extends Error {
 
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
-async function call(api, path, { token, method = "GET", json, form }) {
+export async function call(api, path, { token, method = "GET", json, form }) {
   let response;
   try {
     response = await fetch(api + path, {
@@ -64,10 +64,10 @@ export function assetKey(name, bytes) {
 }
 
 export async function publish(site, { accountId, token, replace = false, api = API, pause = 1000 }) {
-  if (!accountId || !token) throw new SiteError("Set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN first, then restart OSSite.", 400, "not_set_up");
+  if (!accountId || !token) throw new SiteError("Connect your Cloudflare account first.", 400, "not_set_up");
   if (!/^[0-9a-f]{32}$/i.test(accountId)) throw new SiteError("CLOUDFLARE_ACCOUNT_ID isn't an account ID. It has 32 letters and numbers.", 400, "not_set_up");
   const { project } = site.info();
-  if (!project) throw new SiteError("Choose a name for the Cloudflare project first.", 400, "no_project");
+  if (!project) throw new SiteError("Choose an address for your site first.", 400, "no_project");
 
   const { files, broken } = build(site, { clean: true });
   if (files.size > MAX_FILES) throw new SiteError(`Cloudflare Pages takes up to ${MAX_FILES.toLocaleString("en")} files.`);
@@ -123,7 +123,7 @@ export async function publish(site, { accountId, token, replace = false, api = A
   } catch (error) {
     if (!(error instanceof CloudflareError)) throw error;
     if (error.status === 401 || error.status === 403 || error.code === 10000) {
-      throw new SiteError("Cloudflare refused the token. Check that it has the permission Account > Cloudflare Pages > Edit, and that the account ID is the right one.", 502, "refused");
+      throw new SiteError("Cloudflare refused the token. Check that it has the permission Account > Cloudflare Pages > Edit, and is for the right account. You can connect it again under Publish.", 502, "refused");
     }
     throw new SiteError(`Publishing stopped: ${error.message}`, 502, "cloudflare");
   }

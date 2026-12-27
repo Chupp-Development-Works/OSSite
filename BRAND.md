@@ -1,13 +1,22 @@
 # OSSite name and logo
 
-Copyright 2026 Chupp Development Works. All rights reserved.
+Copyright 2026 Chupp Development Works.
 
-The OSSite name and the OSSite logo (the `.svg` files in `docs`) are not part of the software license in [LICENSE](LICENSE).
+OSSite's code is under the [GNU Affero General Public License, version 3](LICENSE). This page is about the OSSite name and logo.
 
-**You may** keep the name and logo in place, unchanged, in a copy of OSSite that you're allowed to use under that license.
+**You may** change, replace or remove the name and the logo in your own copy of OSSite. You don't need to ask.
 
-**You need permission to** change the logo, use it or the name for anything else, or put either on a different product or service.
+**Please don't** present your own version as the official OSSite, or as made by Chupp Development Works.
 
-If you publish your own modified version of OSSite, give it a different name and logo.
+## Where to change them
 
-To ask, [open an issue](https://github.com/Chupp-Development-Works/OSSite/issues).
+| What | File |
+| --- | --- |
+| Icon in the browser tab and on the sign-in page | `docs/icon.svg` |
+| Logo in the editor | `docs/mark.svg` |
+| Name in the editor | `src/editor/index.html` |
+| Name on the sign-in page | `src/sign-in.js` |
+| Editor's colors | The top of `src/editor/editor.css` and `src/editor/sign-in.css` |
+| "Made with OSSite" on new sites | `starter/blocks/footer.html` |
+
+On a site that you make, "Made with OSSite" is ordinary text in the footer. You can change or delete it.

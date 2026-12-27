@@ -1,6 +1,7 @@
 .git
 .env
 site
+data
 test
 docs/*.png
 node_modules

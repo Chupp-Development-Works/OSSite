@@ -43,9 +43,11 @@ main() {
   keep_or_set OSSITE_PASSWORD "$(od -An -tx1 -N12 /dev/urandom | tr -d ' \n')"
   keep_or_set OSSITE_USER 1000:1000
 
-  # OSSite doesn't run as root in Docker, so the site's files have to belong to its user.
-  mkdir -p site
-  chown -R "$(get OSSITE_USER)" site
+  # OSSite doesn't run as root in Docker, so its files have to belong to its user. The folder
+  # data holds your Cloudflare token, so nobody else can open it.
+  mkdir -p site data
+  chown -R "$(get OSSITE_USER)" site data
+  chmod 700 data
 
   docker compose up -d --build ||
     fail "it didn't start. If port 4400 is in use, stop the copy that you started with npm start, then run this again"
@@ -60,9 +62,11 @@ main() {
   echo
   echo "Done. OSSite is running, and starts by itself with this machine."
   echo
-  echo "  Open      http://$(get OSSITE_HOSTS | cut -d, -f1):4400"
-  echo "  Name      anything you like"
+  echo "  Open      http://$address:4400"
   echo "  Password  to see it, run: grep OSSITE_PASSWORD $PWD/.env"
+  echo
+  echo "To sign in with Cloudflare, Google or Discord, or without anything, select your account at"
+  echo "the bottom left, then Sign-in settings."
   echo
   echo "  docker compose ps        is it running?"
   echo "  docker compose stop      stop it until you start it again"

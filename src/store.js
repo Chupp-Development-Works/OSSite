@@ -5,15 +5,17 @@ import { fileURLToPath } from "node:url";
 import { fromBoxes, toBoxes } from "./code.js";
 import { SiteError } from "./errors.js";
 import { addMenuLink, linksTo, removeMenuLinks, renameLinks } from "./links.js";
+import { templates } from "./templates.js";
 import { tidyCss, tidyHtml } from "./tidy.js";
 
+const FONT = { "hanken-grotesk.woff2": "./fonts/sans.woff2", "hanken-grotesk-license.txt": "./fonts/OFL.txt" };
 const STARTER = fileURLToPath(new URL("../starter", import.meta.url));
 
 /** Files a site can hold, and what they're served as. */
 export const ASSET_TYPES = {
   png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", avif: "image/avif",
   svg: "image/svg+xml", ico: "image/x-icon", mp4: "video/mp4", webm: "video/webm", mp3: "audio/mpeg",
-  woff: "font/woff", woff2: "font/woff2", pdf: "application/pdf",
+  woff: "font/woff", woff2: "font/woff2", pdf: "application/pdf", txt: "text/plain; charset=utf-8",
 };
 /** Cloudflare Pages takes files up to this size. */
 export const MAX_ASSET = 25 * 1024 * 1024;
@@ -112,6 +114,8 @@ export class Site {
     return {
       name: String(info.name ?? "My site"),
       language: String(info.language ?? "en"),
+      icon: String(info.icon ?? ""),
+      colors: Object.fromEntries(Object.entries(info.colors ?? {}).filter(([, color]) => /^#[0-9a-f]{6}$/.test(color))),
       project: String(info.project ?? ""),
       pages: pages.map((page) => ({ slug: page.slug, title: String(page.title ?? page.slug), description: String(page.description ?? "") })),
     };
@@ -169,14 +173,15 @@ export class Site {
     return { revision: this.revision(next) };
   }
 
-  addPage({ title, slug, menu }) {
+  addPage({ title, slug, menu, template = "blank" }) {
     const info = this.info();
     const name = line(title, "The page's name", 120);
     if (!name) throw new SiteError("Give the page a name.");
+    if (!Object.hasOwn(templates, template)) throw new SiteError("Choose what the page starts with.");
     checkSlug(slug);
     if (info.pages.some((page) => page.slug === slug)) throw new SiteError("There's already a page with that address.", 409, "taken");
     const heading = name.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
-    this.write(["pages", `${slug}.html`], `<main>\n<section class="section">\n<div class="wrap"><h1>${heading}</h1>\n<p>Write something here, or drag in a block.</p></div></section>\n</main>\n`);
+    this.write(["pages", `${slug}.html`], `<main>\n${templates[template](heading)}\n</main>\n`);
     this.writeInfo({ ...info, pages: [...info.pages, { slug, title: name, description: "" }] });
     if (menu) this.write(["blocks", "header.html"], addMenuLink(this.read("blocks", "header.html"), slug, name));
     return { slug };
@@ -235,13 +240,16 @@ export class Site {
     return { ...info, css: this.readOptional("custom.css"), head: this.readOptional("head.html") };
   }
 
-  saveSettings(body) {
+  /** Settings that aren't given stay as they are. */
+  saveSettings(given) {
     const info = this.info();
+    const body = { ...this.settings(), ...given };
+    if (body.icon && !this.assets().includes(body.icon)) throw new SiteError("The tab icon isn't in your site's files.");
     const project = line(body.project, "The Cloudflare project", 58);
     if (project && !PROJECT.test(project)) throw new SiteError("A Cloudflare project's name can only have lowercase letters, numbers and dashes.");
     const language = line(body.language, "The language", 20);
     if (!/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(language)) throw new SiteError('The language has to be a code, such as "en" or "es-MX".');
-    this.writeInfo({ ...info, name: line(body.name, "The site's name", 120) || "My site", language, project });
+    this.writeInfo({ ...info, name: line(body.name, "The site's name", 120) || "My site", language, icon: body.icon, colors: body.colors ?? {}, project });
     for (const [file, value, name] of [["custom.css", body.css, "Your CSS"], ["head.html", body.head, "The code for every page"]]) {
       if (text(value, name, 1e6) !== this.readOptional(file)) this.write([file], value);
     }
@@ -278,11 +286,17 @@ export class Site {
     return name;
   }
 
+  /** Puts the font that comes with OSSite in the site, with its license. */
+  addFont() {
+    for (const [name, from] of Object.entries(FONT)) this.write(["assets", name], readFileSync(new URL(from, import.meta.url)));
+  }
+
   deleteAsset(name) {
     const path = this.assetPath(name);
     const info = this.info();
     const used = [...info.pages.map((page) => ["pages", `${page.slug}.html`]), ["blocks", "header.html"], ["blocks", "footer.html"], ["styles.css"], ["custom.css"], ["head.html"]]
       .filter((file) => this.readOptional(...file).includes(`assets/${name}`)).map((file) => file.join("/"));
+    if (info.icon === name) used.push("the tab icon");
     if (used.length) throw new SiteError(`${name} is still used in ${used.join(", ")}. Take it out there first.`, 409, "in_use");
     rmSync(path);
   }

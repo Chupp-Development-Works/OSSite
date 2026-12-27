@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { createSign, generateKeyPairSync } from "node:crypto";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,6 +11,16 @@ import { createApp } from "../src/server.js";
 import { Site } from "../src/store.js";
 
 const listen = (server) => new Promise((done) => server.listen(0, "127.0.0.1", () => done(server.address().port)));
+
+const signIn = (ask, password, headers = {}) => ask("/sign-in", { method: "POST", body: new URLSearchParams({ password }).toString(), headers: { "content-type": "application/x-www-form-urlencoded", ...headers } });
+const cookieOf = (answer) => (answer.headers["set-cookie"] ?? []).map((one) => one.split(";")[0]).filter((one) => !one.endsWith("=")).join("; ");
+
+/** A folder for what OSSite keeps outside the site. */
+function dataFolder(t) {
+  const folder = mkdtempSync(join(tmpdir(), "ossite-data-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  return folder;
+}
 
 async function start(t, options = {}) {
   const folder = mkdtempSync(join(tmpdir(), "ossite-"));
@@ -33,10 +44,10 @@ async function start(t, options = {}) {
       request.on("error", failed);
       request.end(typeof body === "string" || Buffer.isBuffer(body) ? body : body && JSON.stringify(body));
     });
-  const auth = options.password ? { authorization: `Basic ${Buffer.from(`me:${options.password}`).toString("base64")}` } : {};
+  const auth = options.password ? { cookie: cookieOf(await signIn(ask, options.password)) } : {};
   const token = /ossite-page" content="([0-9a-f]{64})"/.exec((await ask("/", { headers: auth })).text)[1];
   const api = (method, path, body) => ask(`/api/${path}`, { method, body, headers: { "x-ossite-page": token, "content-type": "application/json", ...auth } });
-  return { folder, site, port, ask, api, token };
+  return { folder, site, port, ask, api, token, auth };
 }
 
 test("the editor can list, add, rename and delete pages", async (t) => {
@@ -72,14 +83,19 @@ test("a website's name that points at this machine is refused", async (t) => {
   }
 });
 
-test("with a password, only a preview's secret address opens without it", async (t) => {
-  const { ask, api, token } = await start(t, { hosts: ["edit.example.com"], password: "correct horse battery" });
-  assert.equal((await ask("/")).status, 401);
-  assert.equal((await ask("/api/site", { headers: { "x-ossite-page": token } })).status, 401);
-  assert.equal((await ask("/", { headers: { authorization: `Basic ${btoa("me:wrong")}` } })).status, 401);
+test("with a password, only the sign-in page and a preview's secret address open without it", async (t) => {
+  const { ask, api, token } = await start(t, { password: "correct horse battery" });
   const { previewBase } = (await api("GET", "site")).json();
+  const home = await ask("/");
+  assert.deepEqual([home.status, home.headers.location], [303, "/sign-in"]);
+  assert.equal((await ask("/api/site", { headers: { "x-ossite-page": token } })).json().code, "signed_out");
+  for (const path of ["/editor/editor.js", "/assets/a.png", "/preview/guess/about.html"]) assert.equal((await ask(path)).status, 401, path);
   assert.equal((await ask(`${previewBase}about.html`, { headers: { host: "edit.example.com" } })).status, 200);
-  assert.equal((await ask("/preview/guess/about.html")).status, 401);
+  assert.match((await ask("/sign-in")).text, /<form method="post"/);
+  assert.equal((await ask("/api/site", { headers: { "x-ossite-page": token, cookie: "ossite_session=eyJ.abc" } })).status, 401, "a made-up session");
+  assert.equal((await signIn(ask, "correct horse battery", { "sec-fetch-site": "cross-site" })).status, 403);
+  for (let i = 0; i < 9; i++) assert.equal((await signIn(ask, "wrong")).status, 401);
+  assert.equal((await signIn(ask, "correct horse battery")).status, 429, "guessing is slowed down");
 });
 
 test("paths can't reach files outside the site", async (t) => {
@@ -124,6 +140,7 @@ const token = "secret-token-value";
 async function cloudflare(t, { projects = {}, fail = {} } = {}) {
   const calls = [];
   const stored = new Map();
+  let accepted = token;
   const server = createServer(async (request, response) => {
     const parts = [];
     for await (const part of request) parts.push(part);
@@ -136,7 +153,8 @@ async function cloudflare(t, { projects = {}, fail = {} } = {}) {
     };
     if (fail[call]?.length) return answer(fail[call].shift(), null, [{ code: 1, message: "Try later" }]);
     const upload = request.url.startsWith("/pages/assets/");
-    if (request.headers.authorization !== `Bearer ${upload ? "short-lived" : token}`) return answer(403, null, [{ code: 10000, message: "Authentication error" }]);
+    if (request.headers.authorization !== `Bearer ${upload ? "short-lived" : accepted}`) return answer(403, null, [{ code: 10000, message: "Authentication error" }]);
+    if (request.url.startsWith("/accounts?")) return answer(403, null, [{ code: 9109, message: "Unauthorized to access requested resource" }]);
     const [, name, more] = /^\/accounts\/\w+\/pages\/projects(?:\/([\w-]+)(?:\/([\w-]+))?)?$/.exec(request.url) ?? [];
     if (request.url.endsWith("check-missing")) return answer(200, JSON.parse(body).hashes.filter((hash) => !stored.has(hash)));
     if (request.url.endsWith("assets/upload")) return JSON.parse(body).forEach((file) => stored.set(file.key, file)), answer(200, null);
@@ -145,6 +163,7 @@ async function cloudflare(t, { projects = {}, fail = {} } = {}) {
       const made = JSON.parse(body);
       return answer(200, (projects[made.name] = { ...made, subdomain: `${made.name}.pages.dev`, domains: [`${made.name}.pages.dev`] }));
     }
+    if (!name) return answer(200, Object.values(projects));
     if (!projects[name]) return answer(404, null, [{ code: 8000007, message: "Project not found" }]);
     if (more === "upload-token") return answer(200, { jwt: "short-lived" });
     if (more === "deployments") {
@@ -160,7 +179,7 @@ async function cloudflare(t, { projects = {}, fail = {} } = {}) {
     server.close();
     server.closeAllConnections();
   });
-  return { calls, stored, projects, options: { cloudflare: { accountId, token, api: `http://127.0.0.1:${port}`, pause: 1 } } };
+  return { calls, stored, projects, accept: (value) => void (accepted = value), options: { cloudflare: { accountId, token, api: `http://127.0.0.1:${port}`, pause: 1 } } };
 }
 
 const named = async (app, project = "my-site") => app.api("PUT", "settings", { ...app.site.settings(), project });
@@ -226,4 +245,131 @@ test("problems at Cloudflare are explained", async (t) => {
   assert.match((await publish(off)).json().error, /can't be reached/);
   const unset = await start(t);
   assert.equal((await publish(unset)).json().code, "not_set_up");
+});
+
+test("connecting Cloudflare checks the token and keeps it out of the site", async (t) => {
+  const cf = await cloudflare(t);
+  const { api: address, pause } = cf.options.cloudflare;
+  const data = dataFolder(t);
+  const app = await start(t, { data, cloudflare: { api: address, pause } });
+  assert.equal((await app.api("GET", "site")).json().publishing.ready, false);
+  assert.equal((await app.api("POST", "cloudflare", { token: "short" })).status, 400);
+  assert.equal((await app.api("POST", "cloudflare", { token })).status, 400, "this one is too short to be real");
+  const long = "a-token-that-is-long-enough-1";
+  cf.accept(long);
+  assert.equal((await app.api("POST", "cloudflare", { token: long })).json().code, "need_account", "this one can't list its accounts");
+  const answer = await app.api("POST", "cloudflare", { token: long, account: `https://dash.cloudflare.com/${accountId}/home` });
+  assert.equal(answer.json().publishing.ready, true);
+  assert.doesNotMatch(answer.text, new RegExp(`${long}|${accountId}`));
+  assert.equal(statSync(join(data, "cloudflare.json")).mode & 0o777, 0o600);
+  await named(app);
+  assert.equal((await publish(app)).json().url, "https://my-site.pages.dev");
+  assert.ok(!readdirSync(app.folder, { recursive: true, withFileTypes: true }).some((file) => file.isFile() && readFileSync(join(file.parentPath, file.name), "utf8").includes(long)));
+  assert.equal((await app.api("DELETE", "cloudflare")).json().publishing.ready, false);
+  assert.equal((await publish(app)).json().code, "not_set_up");
+});
+
+// Sign-in
+
+const mine = { open: false, url: "https://edit.example.com", allow: "me@example.com" };
+const on = (more) => ({ ...mine, password: { on: true }, ...more });
+const team = "my-team";
+const aud = "ab".repeat(32);
+
+async function outside(t) {
+  const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const other = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey;
+  const person = { email: "me@example.com", email_verified: true, verified: true, name: "Me" };
+  const server = createServer(async (request, response) => {
+    response.setHeader("content-type", "application/json");
+    if (request.url === "/certs") return response.end(JSON.stringify({ keys: [{ ...publicKey.export({ format: "jwk" }), kid: "one" }] }));
+    response.end(JSON.stringify(request.url === "/token" ? { access_token: "x" } : person));
+  });
+  const at = `http://127.0.0.1:${await listen(server)}`;
+  t.after(() => {
+    server.close();
+    server.closeAllConnections();
+  });
+  const part = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const note = (claims = {}, { key = privateKey, alg = "RS256" } = {}) => {
+    const text = `${part({ alg, kid: "one" })}.${part({ iss: `https://${team}.cloudflareaccess.com`, aud: [aud], email: "me@example.com", exp: Date.now() / 1000 + 60, ...claims })}`;
+    return `${text}.${createSign("RSA-SHA256").update(text).sign(key, "base64url")}`;
+  };
+  const provider = { token: `${at}/token`, user: `${at}/user` };
+  return { person, note, other, endpoints: { google: provider, discord: provider, certs: () => `${at}/certs` } };
+}
+
+test("Google and Discord only let in the people on the list", async (t) => {
+  const { person, endpoints } = await outside(t);
+  const app = await start(t, { password: "correct horse battery", data: dataFolder(t), endpoints });
+  const host = { host: "edit.example.com" };
+  const google = { on: true, id: "id", secret: "the-secret" };
+  assert.equal((await app.api("PUT", "sign-in", on({ google, allow: "" }))).status, 400, "a list is needed");
+  const saved = await app.api("PUT", "sign-in", on({ google, discord: google }));
+  assert.equal(saved.status, 200);
+  assert.doesNotMatch(saved.text, /the-secret/);
+
+  const enter = async (way, change = {}) => {
+    const begin = await app.ask(`/sign-in/${way}`, { headers: host });
+    const state = new URL(begin.headers.location).searchParams.get("state");
+    const back = await app.ask(`/sign-in/${way}/callback?code=1&state=${change.state ?? state}`, { headers: { ...host, cookie: change.cookie ?? cookieOf(begin) } });
+    return { to: back.headers.location, cookie: cookieOf(back) };
+  };
+  for (const way of ["google", "discord"]) {
+    const { to, cookie } = await enter(way);
+    assert.equal(to, "/");
+    assert.equal((await app.ask("/", { headers: { cookie } })).status, 200);
+    assert.equal((await enter(way, { state: "0".repeat(48) })).to, "/sign-in?problem=expired");
+    assert.equal((await enter(way, { cookie: "" })).to, "/sign-in?problem=expired");
+  }
+  const { cookie } = await enter("google");
+  person.email = "someone@example.com";
+  assert.equal((await enter("google")).to, "/sign-in?problem=not_allowed");
+  Object.assign(person, { email: "me@example.com", email_verified: false });
+  assert.equal((await enter("google")).to, "/sign-in?problem=not_allowed", "an unverified address proves nothing");
+  assert.equal((await app.ask("/sign-in/google")).headers.location, "https://edit.example.com/sign-in/google", "it starts on the address it ends on");
+
+  await app.api("PUT", "sign-in", on({ google, allow: "new@example.com" }));
+  assert.equal((await app.ask("/", { headers: { cookie } })).status, 303, "taken off the list, so signed out");
+});
+
+test("Cloudflare Access is only believed with a good signature", async (t) => {
+  const { note, other, endpoints } = await outside(t);
+  const app = await start(t, { password: "correct horse battery", data: dataFolder(t), endpoints });
+  const access = { on: true, team, aud };
+  assert.equal((await app.api("PUT", "sign-in", on({ access }))).status, 200);
+  const open = async (value) => (await app.ask("/", { headers: { "cf-access-jwt-assertion": value } })).status;
+  assert.equal(await open(note()), 200);
+  const unsigned = `${Buffer.from('{"alg":"none"}').toString("base64url")}.${note().split(".")[1]}.`;
+  const bad = { "another key": note({}, { key: other }), "too old": note({ exp: 1 }), "another application": note({ aud: ["cd".repeat(32)] }), "another team": note({ iss: "https://evil.cloudflareaccess.com" }), "no signature": unsigned, "another kind of signature": note({}, { alg: "HS256" }), nonsense: "a.b.c", nothing: "" };
+  for (const [name, value] of Object.entries(bad)) assert.equal(await open(value), 303, name);
+});
+
+test("nobody can lock themselves out", async (t) => {
+  const { note, endpoints } = await outside(t);
+  const data = dataFolder(t);
+  const app = await start(t, { password: "correct horse battery", data, endpoints });
+  const access = { on: true, team, aud };
+  const without = { ...mine, access, password: { on: false } };
+  assert.equal((await app.api("PUT", "sign-in", without)).json().code, "lockout");
+  assert.equal((await app.api("PUT", "sign-in", { ...mine, password: { on: false } })).status, 400, "no way in at all");
+  const through = { ...app.auth, "x-ossite-page": app.token, "content-type": "application/json", "cf-access-jwt-assertion": note() };
+  assert.equal((await app.ask("/api/sign-in", { method: "PUT", body: without, headers: through })).status, 200, "Cloudflare lets them in on this very request");
+  assert.equal((await app.ask("/", { headers: app.auth })).status, 303, "the password no longer counts");
+  assert.equal((await signIn(app.ask, "correct horse battery")).status, 401);
+  assert.equal(statSync(join(data, "sign-in.json")).mode & 0o777, 0o600);
+});
+
+test("a new password signs out the others, and switching sign-in off keeps other names out", async (t) => {
+  const app = await start(t, { password: "correct horse battery", data: dataFolder(t) });
+  assert.equal((await app.api("PUT", "sign-in", { password: { on: true, value: "too short" } })).status, 400);
+  const changed = await app.api("PUT", "sign-in", { password: { on: true, value: "a brand new password" } });
+  assert.equal(changed.status, 200);
+  assert.equal((await app.api("GET", "site")).status, 401, "the old session");
+  const headers = { cookie: cookieOf(changed), "x-ossite-page": app.token, "content-type": "application/json" };
+  assert.equal((await app.ask("/api/site", { headers })).status, 200, "whoever changed it stays in");
+  assert.equal((await signIn(app.ask, "correct horse battery")).status, 401);
+  assert.equal((await app.ask("/api/sign-in", { method: "PUT", headers, body: { open: true } })).status, 200);
+  assert.equal((await app.ask("/")).status, 200);
+  assert.equal((await app.ask("/", { headers: { host: "evil.example" } })).status, 403);
 });

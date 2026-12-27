@@ -1,4 +1,6 @@
 import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { Auth, MIN_PASSWORD } from "./auth.js";
 import { SiteError } from "./errors.js";
 import { createApp } from "./server.js";
 import { Site } from "./store.js";
@@ -16,9 +18,13 @@ const password = env("OSSITE_PASSWORD");
 const local = ["127.0.0.1", "localhost", "::1"].includes(bind);
 
 if (!Number.isInteger(port) || port < 1 || port > 65535) stop("OSSITE_PORT has to be a number from 1 to 65535.");
-if (password && password.length < 12) stop("OSSITE_PASSWORD needs at least 12 characters.");
-if (!password && (hosts.length || (!local && env("OSSITE_NO_PASSWORD") !== "1"))) {
-  stop("Other machines could open OSSite this way, so set OSSITE_PASSWORD first. It needs at least 12 characters.");
+if (password && password.length < MIN_PASSWORD) stop(`OSSITE_PASSWORD needs at least ${MIN_PASSWORD} characters.`);
+
+const data = resolve(env("OSSITE_DATA") || fileURLToPath(new URL("../data", import.meta.url)));
+// Sign-in that was set up in the editor counts too, and so does switching it off there.
+const auth = new Auth({ password, folder: data });
+if (!auth.required() && !auth.config.open && (hosts.length || (!local && env("OSSITE_NO_PASSWORD") !== "1"))) {
+  stop(`Other machines could open OSSite this way, so set OSSITE_PASSWORD first. It needs at least ${MIN_PASSWORD} characters.`);
 }
 
 let site;
@@ -30,7 +36,7 @@ try {
 }
 
 const app = createApp({
-  site, hosts, password,
+  site, hosts, password, data,
   cloudflare: { accountId: env("CLOUDFLARE_ACCOUNT_ID"), token: env("CLOUDFLARE_API_TOKEN") },
 });
 app.on("error", (error) => {

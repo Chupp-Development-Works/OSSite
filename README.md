@@ -12,11 +12,12 @@ Your site is a plain folder of files. You can read it, change it by hand, keep i
 
 - [What it does](#what-it-does)
 - [Install](#install): [on your computer](#on-your-computer), [with Docker](#with-docker), [on a server](#on-a-server), [first steps](#first-steps)
-- [Edit your site](#edit-your-site): [pages](#pages), [header and footer](#header-and-footer), [styles](#styles), [images](#images), [your own code](#your-own-code)
+- [Edit your site](#edit-your-site): [designs](#designs-and-sections), [branding](#branding), [pages](#pages), [header and footer](#header-and-footer), [styles](#styles), [images](#images), [your own code](#your-own-code)
 - [Your site's folder](#your-sites-folder)
 - [Export it](#export-it)
 - [Publish to Cloudflare Pages](#publish-to-cloudflare-pages)
 - [Open it from another machine](#open-it-from-another-machine)
+- [Sign-in](#sign-in): [Cloudflare](#cloudflare), [Google](#google), [Discord](#discord), [no sign-in](#no-sign-in)
 - [Update OSSite](#update-ossite)
 - [Troubleshooting](#troubleshooting)
 - [Work on it locally](#work-on-it-locally)
@@ -25,14 +26,17 @@ Your site is a plain folder of files. You can read it, change it by hand, keep i
 
 ## What it does
 
-- Builds sites with as many pages as you like, by dragging blocks
+- Starts you off with finished designs and sections, such as features, prices and questions
+- Builds sites with as many pages as you like, by clicking or dragging blocks
+- Changes your logo, colors and fonts for the whole site in one place
 - Shares one header and one footer between all pages, so you change them once
 - Keeps links working when you rename a page, and tells you about links that lead nowhere
 - Saves as you go, in files that are easy to read and compare in Git
 - Shows the page as a desktop, tablet or phone does, with styles for each
-- Takes your own CSS, HTML and JavaScript
+- Lets you edit the HTML of anything, and takes your own CSS and JavaScript
 - Exports a finished site that works on any web host
 - Publishes to Cloudflare Pages with one button
+- Lets people sign in with Cloudflare, Google, Discord or a password
 - Loads nothing from the internet, and sends nothing about you or your site to anyone
 
 ## Install
@@ -69,7 +73,7 @@ Press Ctrl+C in the terminal to stop it.
 ```sh
 git clone https://github.com/Chupp-Development-Works/OSSite
 cd OSSite
-mkdir -p site
+mkdir -p site data
 docker compose up -d --build
 ```
 
@@ -89,22 +93,35 @@ It makes a password, prints the address to open, and starts by itself with the s
 
 ### First steps
 
-1. **Name your site.** Select **Site settings**.
-2. **Change the text.** Double-click any text on the page.
-3. **Add something.** Drag a block from the **Add** tab onto the page.
-4. **Add a page.** Select **Add a page**. It goes in the menu too, if you leave that on.
-5. **Look at it.** **Preview** opens your site in a new tab, the way visitors see it.
+1. **Pick a design.** The first time, OSSite shows you four. They're under **Designs** later.
+2. **Make it yours.** **Branding** has your site's name, logo, colors and fonts.
+3. **Change the text.** Double-click any text on the page.
+4. **Add something.** Click a block on the **Add** tab, or drag it to where you want it.
+5. **Add a page.** Select **Add a page**. It goes in the menu too, if you leave that on.
+6. **Look at it.** **Preview** opens your site in a new tab, the way visitors see it.
 
 ## Edit your site
 
 | Tab | What you can do |
 | --- | --- |
-| Add | Drag sections, text, images and other blocks onto the page. |
+| Add | Click a block to add it after what you've selected, or drag it onto the page. |
 | Style | Change the look of what you've selected. |
-| Options | Choose where a link leads, or describe an image. |
+| Options | Choose where a link leads, describe an image, or edit the HTML of what you've selected. |
 | Layers | See everything on the page as a list, and select or move it there. |
 
 Changes are saved within a second. The top bar says **Saved** when they are.
+
+### Designs and sections
+
+**Designs** fills the page you have open with finished sections, and can change the colors of the whole site to match. The words, numbers and prices in them are only examples, so replace all of them before you publish.
+
+Every section is also on the **Add** tab. To move one, select it and use the arrows above it.
+
+### Branding
+
+**Branding** has your site's name, logo, favicon, colors and fonts. The favicon is the small icon in the browser tab. The colors apply to every page. Pick a set, or choose your own five, and the rest are mixed from them.
+
+The font Hanken Grotesk is copied to your site's folder when you choose it, with its license. The other fonts are ones that visitors already have, so nothing is loaded from another website.
 
 ### Pages
 
@@ -120,11 +137,12 @@ They're on every page, and changing them on one page changes them on all of them
 
 ### Styles
 
-At the top of the **Style** tab are the names of what you've selected, such as `button`. While a name is there, your changes apply to everything with that name, on every page. To change one thing only, clear the box next to its name first.
+On the **Style** tab, choose what your changes apply to:
+
+- **Only this one** changes what you've selected.
+- **All like it** changes everything on your site with the same name, such as every `button`.
 
 With **Tablet** or **Phone** chosen in the top bar, your changes only apply to screens of that size and smaller.
-
-To change the font, text color or background of the whole site, open **Layers** and select **Whole site**.
 
 For anything the tab can't do, write your own CSS in **Site settings**. It's kept in its own file, and wins over the tab.
 
@@ -134,8 +152,9 @@ Drop an **Image** block on the page and choose a file. It's copied to your site'
 
 ### Your own code
 
+- **Anything on the page:** select it, then choose **Edit the HTML** on the **Options** tab. With nothing selected, it's the whole page.
 - **On one page:** add a **Custom code** block and double-click it.
-- **On every page:** use **Code for every page** in **Site settings**. This is the place for a tab icon, such as `<link rel="icon" href="assets/icon.png">`.
+- **On every page:** use **Code for every page** in **Site settings**.
 
 Code never runs in the editor, so a script can't break it or touch your files. It runs in the preview and on your website. In the preview it's closed off, so things that need cookies or storage only work once the site is exported or published.
 
@@ -143,7 +162,7 @@ Code never runs in the editor, so a script can't break it or touch your files. I
 
 | File | What it is |
 | --- | --- |
-| `site.json` | The site's name, language and list of pages |
+| `site.json` | The site's name, tab icon, colors, language and list of pages |
 | `pages/` | One HTML file for each page, with only that page's own content |
 | `blocks/header.html`, `blocks/footer.html` | What all pages share |
 | `styles.css` | The styles from the **Style** tab |
@@ -163,41 +182,71 @@ Select **Export files**. The finished site goes in the folder `export`, inside y
 
 ## Publish to Cloudflare Pages
 
-You need a free [Cloudflare account](https://dash.cloudflare.com/sign-up). Set this up once:
+You need a free [Cloudflare account](https://dash.cloudflare.com/sign-up). The first time, select **Publish** and follow the two steps:
 
-1. In the Cloudflare dashboard, open **My Profile**, then **API Tokens**, and select **Create Token**.
-2. Choose **Create Custom Token**. Add one permission: **Account**, **Cloudflare Pages**, **Edit**. Under **Account Resources**, pick only your own account.
-3. Create the token and copy it.
-4. Find your account ID. It's the 32 letters and numbers in the dashboard's address, after `dash.cloudflare.com/`.
-5. In OSSite's folder, copy `.env.example` to `.env`, and fill in `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`.
-6. Start OSSite again. With Docker, run `docker compose up -d`.
-7. In **Site settings**, choose a name for the Cloudflare Pages project. Your address becomes that name with `.pages.dev` after it, or something close if it's taken.
+1. Select **Open Cloudflare**. It opens a form for a new token, with the one permission it needs filled in: **Account**, **Cloudflare Pages**, **Edit**. Select **Continue to summary**, then **Create Token**.
+2. Copy the token and paste it in OSSite.
 
-Then select **Publish**. The first time, OSSite makes the project for you. If your account already has a project with that name, it asks before it replaces that website.
+Then choose an address and select **Publish**. OSSite makes the project for you. If your account already has a project with that name, it asks before it replaces that website.
 
 To use your own domain, open the project in the Cloudflare dashboard and go to **Custom domains**.
 
-Keep the token to yourself. It stays in `.env`, which Git ignores. OSSite never puts it in your site's folder or in the browser.
+The token is kept in the folder `data`, next to OSSite and not in your site, and never goes back to the browser. **Disconnect**, under **Publish**, makes OSSite forget it. You can also put `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in `.env`, which wins.
 
 ## Open it from another machine
 
-Only the machine that runs OSSite can open it, unless you set a password. Put these in `.env`, with your own values:
+On a server, the [installer](#on-a-server) does this for you.
+
+Only the machine that runs OSSite can open it, unless people have to sign in. Put a password in `.env`:
 
 ```sh
-OSSITE_HOSTS=192.168.1.20
 OSSITE_PASSWORD=at-least-12-characters
 ```
 
-`OSSITE_HOSTS` is the address you type in the browser, without the port. Separate several with commas. Then add one more line:
+Then add one more line:
 
 | You run it | Line to add |
 | --- | --- |
 | On your computer | `OSSITE_BIND=0.0.0.0` |
 | With Docker | `OSSITE_LISTEN=0.0.0.0` |
 
-Start OSSite again, open `http://192.168.1.20:4400`, and sign in with any name and that password.
+Start OSSite again, and open the machine's address with `:4400` after it, such as `http://192.168.1.20:4400`.
 
-The password isn't encrypted on its way, so only do this on a network you trust. To reach it from outside, put it behind something with HTTPS and a login, such as a Cloudflare Tunnel with Cloudflare Access.
+Without HTTPS, the password isn't encrypted on its way, so only do this on a network you trust. To reach it from outside, use something with HTTPS, such as a Cloudflare Tunnel.
+
+## Sign-in
+
+Your account is at the bottom left. Select it, then **Sign-in settings**. Each way to sign in has its own switch, and you can use several at once. OSSite won't let you switch off the one you're signed in with until you've signed in another way, so you can't lock yourself out.
+
+### Cloudflare
+
+For an address that's behind [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/).
+
+1. Add an Access application for the address, with a policy for who may come in.
+2. Open OSSite at that address, and sign in with your password once more.
+3. In **Sign-in settings**, OSSite says that it found Cloudflare Access. Select **Use it**.
+4. Switch **Password** off if you don't want it any more, and save.
+
+OSSite checks Cloudflare's signature on every request, so someone on your network who goes around Cloudflare still can't get in.
+
+### Google
+
+1. Open OSSite at an address that starts with `https://`. Google doesn't accept others.
+2. In [Google Cloud](https://console.cloud.google.com/apis/credentials), create an OAuth client ID of the type **Web application**. Add the redirect URI that **Sign-in settings** shows.
+3. Copy the client ID and client secret to OSSite, and list the email addresses that may sign in.
+
+### Discord
+
+1. In the [Discord developer portal](https://discord.com/developers/applications), create an application. Under **OAuth2**, add the redirect that **Sign-in settings** shows.
+2. Copy the client ID and client secret to OSSite, and list the email addresses that may sign in. It's the address of their Discord account, and it has to be verified.
+
+### No sign-in
+
+**Nobody has to sign in** switches it all off. Anyone who can open the address can then change your site and publish it, so only use it where something else keeps people out.
+
+### Locked out
+
+Delete `data/sign-in.json` and start OSSite again. The password in `.env` works again then.
 
 ## Update OSSite
 
@@ -213,14 +262,16 @@ With Docker, run `git pull`, then `docker compose up -d --build`. On a server, r
 | Problem | What to do |
 | --- | --- |
 | `npm: command not found` | Node.js isn't installed. Get it from [nodejs.org](https://nodejs.org), or use [Docker](#on-a-server). |
+| You can't sign in any more | See [Locked out](#locked-out). |
+| Google says `redirect_uri_mismatch` | The redirect URI at Google has to be exactly the one in **Sign-in settings**. |
 | "Port 4400 is in use" | Close the other program, or put `OSSITE_PORT=4401` in `.env` and open that port instead. |
 | `bad option: --env-file-if-exists` | Your Node.js is too old. Install 22.9 or newer. |
 | "has files in it, but no site.json" | OSSite only opens an empty folder or one it made. Choose another folder. |
-| "OSSite doesn't answer to this address" | Add the address you typed to `OSSITE_HOSTS`. |
+| "OSSite doesn't answer to this address" | This is only checked when nobody has to sign in. Put the address you typed in `OSSITE_HOSTS` in `.env`, without the port. |
 | "This page was changed somewhere else" | It's open in two tabs, or its files were changed by hand. Select **Load it again**. |
-| "Cloudflare refused the token" | Check the token's permission in [step 2](#publish-to-cloudflare-pages), and that the account ID is right. |
+| "Cloudflare refused the token" | Under **Publish**, select **Disconnect** and connect it again. |
 | "is built from a Git repository" | Cloudflare doesn't take files for a project like that. Choose another project name. |
-| Docker says `permission denied` | The container can't write to `site`. Run `id -u` and `id -g`, and put `OSSITE_USER=1001:1001` in `.env` with your own numbers. |
+| Docker says `permission denied` | The container can't write to `site` or `data`. On a server, run `bash install/docker.sh`. Otherwise run `id -u` and `id -g`, and put `OSSITE_USER=1001:1001` in `.env` with your own numbers. |
 | A custom font or script doesn't show in the editor | Scripts only run in the preview. Load fonts from `custom.css`. |
 
 ## Work on it locally
@@ -239,7 +290,9 @@ There are no packages to install. OSSite is plain JavaScript on Node.js, and [Gr
 | `src/links.js` | Finds and renames links between pages |
 | `src/build.js` | Puts the finished site together |
 | `src/publish.js` | Sends it to Cloudflare Pages |
-| `src/editor/` | The editor in the browser. Add your own blocks in `blocks.js`. |
+| `src/connection.js` | Connects your Cloudflare account |
+| `src/auth.js`, `src/sign-in.js` | Who may open the editor, and the page where they sign in |
+| `src/editor/` | The editor in the browser. Add your own blocks in `blocks.js`, and sections and designs in `sections.js` and `sections.css`. |
 | `starter/` | The site you begin with |
 
 ## Limits
@@ -259,4 +312,4 @@ OSSite is open source under the [GNU Affero General Public License, version 3](L
 
 This is a summary. The license itself is what counts.
 
-GrapesJS is under the [BSD 3-Clause License](vendor/grapesjs/LICENSE). The font is Hanken Grotesk, under the [SIL Open Font License](src/fonts/OFL.txt). The OSSite name and logo aren't covered by these licenses. See [BRAND.md](BRAND.md). OSSite isn't affiliated with or endorsed by Cloudflare.
+GrapesJS is under the [BSD 3-Clause License](vendor/grapesjs/LICENSE). The font is Hanken Grotesk, under the [SIL Open Font License](src/fonts/OFL.txt). You can change the OSSite name and logo in your own version. See [BRAND.md](BRAND.md). The logos of Cloudflare, Google and Discord belong to them, and OSSite isn't affiliated with or endorsed by them.

@@ -17,9 +17,14 @@
     <nav id="page-list" aria-label="Pages"></nav>
   </div>
   <div class="side-end">
+    <button type="button" id="open-designs">Designs</button>
+    <button type="button" id="open-brand">Branding</button>
     <button type="button" id="open-settings">Site settings</button>
     <button type="button" id="open-export">Export files</button>
     <p id="version"></p>
+    <details id="me"><summary><span class="face"><img alt=""></span><span class="who"></span></summary>
+      <div class="menu"><p class="how"></p><p class="full"></p><button type="button" id="open-sign-in">Sign-in settings</button><button type="button" id="sign-out">Sign out</button></div>
+    </details>
   </div>
 </aside>
 
@@ -50,13 +55,17 @@
     <button type="button" role="tab" id="tab-options" aria-controls="options" aria-selected="false" tabindex="-1">Options</button>
     <button type="button" role="tab" id="tab-layers" aria-controls="layers" aria-selected="false" tabindex="-1">Layers</button>
   </div>
-  <div class="tool" id="blocks" role="tabpanel" aria-labelledby="tab-blocks"><p class="hint">Drag a block onto the page.</p></div>
+  <div class="tool" id="blocks" role="tabpanel" aria-labelledby="tab-blocks"><p class="hint">Click a block to add it, or drag it to where you want it.</p></div>
   <div class="tool" id="style" role="tabpanel" aria-labelledby="tab-style" hidden>
-    <p class="hint">Select something on the page to style it. A name such as <strong>button</strong> styles every one on your site.</p>
+    <p class="hint" id="style-hint">Select something on the page to change its look.</p>
+    <div id="scope" hidden><div class="group" role="group" aria-label="What to change">
+      <button type="button" data-scope="one" aria-pressed="true">Only this one</button>
+      <button type="button" data-scope="all" aria-pressed="false">All like it</button>
+    </div></div>
     <div id="selectors"></div>
     <div id="styles"></div>
   </div>
-  <div class="tool" id="options" role="tabpanel" aria-labelledby="tab-options" hidden><p class="hint">Select a link, image or video on the page to change where it leads or what it shows.</p><div id="traits"></div></div>
+  <div class="tool" id="options" role="tabpanel" aria-labelledby="tab-options" hidden><p class="hint">Select a link, image or video on the page to change where it leads or what it shows.</p><div id="traits"></div><div class="more"><button type="button" id="edit-html">Edit the HTML</button><small id="edit-html-of"></small></div></div>
   <div class="tool" id="layers" role="tabpanel" aria-labelledby="tab-layers" hidden></div>
 </section>
 
@@ -64,6 +73,7 @@
   <h2>Add a page</h2>
   <label>Name<input name="title" required maxlength="120" autocomplete="off"></label>
   <label>Address<span class="address"><input name="slug" required maxlength="60" pattern="[a-z0-9]([a-z0-9\-]*[a-z0-9])?" autocomplete="off" spellcheck="false"><span>.html</span></span></label>
+  <label>Start with<select name="template"><option value="blank">An empty page</option><option value="about">About you</option><option value="services">What you offer</option><option value="questions">Questions and answers</option><option value="contact">How to reach you</option></select></label>
   <label class="check"><input type="checkbox" name="menu" checked>Add it to the menu in the header</label>
   <p class="error" role="alert"></p>
   <div class="buttons"><button type="button" data-close>Cancel</button><button class="primary">Add page</button></div>
@@ -80,13 +90,96 @@
 
 <dialog id="dialog-settings" class="wide"><form method="dialog">
   <h2>Site settings</h2>
-  <div class="pair">
-    <label>Site name<input name="name" required maxlength="120" autocomplete="off"></label>
-    <label>Language code<input name="language" required maxlength="20" autocomplete="off" spellcheck="false"></label>
-  </div>
-  <label>Cloudflare Pages project<input name="project" maxlength="58" pattern="[a-z0-9]([a-z0-9\-]*[a-z0-9])?" autocomplete="off" spellcheck="false"><small>The start of your address, such as <strong>my-site</strong> in my-site.pages.dev.</small></label>
+  <label>Language code<input name="language" required maxlength="20" autocomplete="off" spellcheck="false"><small>The language your site is written in, such as <strong>en</strong> or <strong>es-MX</strong>.</small></label>
   <label>Your own CSS<textarea name="css" class="code" rows="7" spellcheck="false"></textarea><small>Saved in custom.css. The editor never changes it, and it wins over the Style tab.</small></label>
-  <label>Code for every page<textarea name="head" class="code" rows="5" spellcheck="false"></textarea><small>Goes in the head of each page, such as a tab icon or a visitor counter. It runs in the preview and on your website, not in the editor.</small></label>
+  <label>Code for every page<textarea name="head" class="code" rows="5" spellcheck="false"></textarea><small>Goes in the head of each page, such as a visitor counter. It runs in the preview and on your website, not in the editor.</small></label>
+  <p class="error" role="alert"></p>
+  <div class="buttons"><button type="button" data-close>Cancel</button><button class="primary">Save</button></div>
+</form></dialog>
+
+<dialog id="dialog-designs" class="wide"><form method="dialog">
+  <h2>Designs</h2>
+  <p>Pick one to start from. It fills the page you have open, and every word and color can be changed after.</p>
+  <div class="designs"></div>
+  <label class="check"><input type="checkbox" name="colors" checked>Use its colors for the whole site</label>
+  <div class="buttons"><button type="button" data-close>Cancel</button></div>
+</form></dialog>
+
+<dialog id="dialog-brand" class="wide"><form method="dialog">
+  <h2>Branding</h2>
+  <label>Site name<input name="name" required maxlength="120" autocomplete="off"></label>
+  <div class="pair even">
+    <div class="pick" id="pick-logo"><span class="label">Logo</span><div class="shown"><img alt=""><span>None</span></div><div class="row"><label class="button">Choose<input type="file" accept="image/*"></label><button type="button" class="quiet">Remove</button></div></div>
+    <div class="pick" id="pick-icon"><span class="label">Favicon (tab icon)</span><div class="shown"><img alt=""><span>None</span></div><div class="row"><label class="button">Choose<input type="file" accept="image/*"></label><button type="button" class="quiet">Remove</button></div></div>
+  </div>
+  <label class="check"><input type="checkbox" name="showName">Show the name next to the logo</label>
+  <div><span class="label">Colors</span><div class="looks"></div></div>
+  <div class="colors">
+    <label><input type="color" name="background">Background</label>
+    <label><input type="color" name="text">Text</label>
+    <label><input type="color" name="button">Buttons</label>
+    <label><input type="color" name="link">Links</label>
+    <label><input type="color" name="second">Accent</label>
+  </div>
+  <div class="pair even">
+    <label>Font<select name="font"></select></label>
+    <label>Font for headings<select name="headings"></select></label>
+  </div>
+  <div class="sample"><strong>A heading</strong><p>This is how your site reads, with <span>a link</span> in it.</p><b>A button</b></div>
+  <p class="advice" role="status"></p>
+  <p class="error" role="alert"></p>
+  <div class="buttons"><button type="button" data-close>Cancel</button><button class="primary">Save</button></div>
+</form></dialog>
+
+<dialog id="dialog-connect"><form method="dialog">
+  <h2>Connect Cloudflare</h2>
+  <ol class="steps">
+    <li><p>Make a token. Cloudflare opens with everything filled in. Select <strong>Continue to summary</strong>, then <strong>Create Token</strong>.</p><a class="button" target="_blank" rel="noopener">Open Cloudflare</a></li>
+    <li><label>Paste the token here<input name="token" type="password" required autocomplete="off" spellcheck="false"></label></li>
+  </ol>
+  <label id="which-account" hidden>Account<select name="account"></select></label>
+  <label id="account-id" hidden>Account ID<input name="accountId" autocomplete="off" spellcheck="false"><small>Open your Cloudflare dashboard and paste its whole address here. The ID is in it.</small></label>
+  <small>The token stays on the machine that runs OSSite. It's never put in your site's files.<span class="plain" hidden> This connection isn't encrypted, so only do this on a network you trust.</span></small>
+  <p class="error" role="alert"></p>
+  <div class="buttons"><button type="button" data-close>Cancel</button><button class="primary">Connect</button></div>
+</form></dialog>
+
+<dialog id="dialog-publish"><form method="dialog">
+  <h2>Publish your site</h2>
+  <label>Address<span class="address"><input name="project" required maxlength="58" pattern="[a-z0-9]([a-z0-9\-]*[a-z0-9])?" autocomplete="off" spellcheck="false"><span>.pages.dev</span></span><small>If someone else has it, Cloudflare adds a few letters. You can use your own domain later.</small></label>
+  <p>Everyone can see your site after this.</p>
+  <p class="account"><span></span><button type="button" class="quiet" id="disconnect">Disconnect</button></p>
+  <p class="error" role="alert"></p>
+  <div class="buttons"><button type="button" data-close>Cancel</button><button class="primary">Publish</button></div>
+</form></dialog>
+
+<dialog id="dialog-sign-in" class="wide"><form method="dialog">
+  <h2>Sign-in settings</h2>
+  <div class="found" hidden><p></p><button type="button">Use it</button></div>
+  <label class="check"><input type="checkbox" name="open">Nobody has to sign in<small>Anyone who can reach this address can then change and publish your site.</small></label>
+  <div class="ways">
+    <label>The address people open<input name="url" placeholder="https://site.example.com" autocomplete="off" spellcheck="false"><small>Google and Discord need it, and Cloudflare's button on the sign-in page leads to it. It has to start with https://.</small></label>
+    <fieldset data-way="access"><label class="check"><input type="checkbox" name="accessOn"><span class="face"><img src="/sign-in/access.png" alt=""></span>Cloudflare</label>
+      <div class="set"><p>For an address that's behind Cloudflare Access. Open OSSite there first, and it fills these in for you.</p>
+        <div class="pair"><label>Team name<input name="team" autocomplete="off" spellcheck="false"></label></div>
+        <label>Application AUD tag<input name="aud" autocomplete="off" spellcheck="false"></label></div></fieldset>
+    <fieldset data-way="google"><label class="check"><input type="checkbox" name="googleOn"><span class="face"><img src="/sign-in/google.svg" alt=""></span>Google</label>
+      <div class="set"><p>In <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Google Cloud</a>, make an OAuth client ID for a web application with this redirect URI:</p><code class="back"></code>
+        <div class="pair even"><label>Client ID<input name="googleId" autocomplete="off" spellcheck="false"></label><label>Client secret<input name="googleSecret" type="password" autocomplete="off"></label></div></div></fieldset>
+    <fieldset data-way="discord"><label class="check"><input type="checkbox" name="discordOn"><span class="face"><img src="/sign-in/discord.svg" alt=""></span>Discord</label>
+      <div class="set"><p>In the <a href="https://discord.com/developers/applications" target="_blank" rel="noopener">Discord developer portal</a>, make an application. Under OAuth2, add this redirect:</p><code class="back"></code>
+        <div class="pair even"><label>Client ID<input name="discordId" autocomplete="off" spellcheck="false"></label><label>Client secret<input name="discordSecret" type="password" autocomplete="off"></label></div></div></fieldset>
+    <label id="allow">Who may sign in with Google or Discord<textarea name="allow" rows="3" spellcheck="false" placeholder="you@example.com"></textarea><small>One email address on each line.</small></label>
+    <fieldset data-way="password"><label class="check"><input type="checkbox" name="passwordOn"><span class="face"><img src="/sign-in/icon.svg" alt=""></span>Password</label>
+      <div class="set"><label>New password<input name="password" type="password" autocomplete="new-password" minlength="12"><small>At least 12 characters. Leave it empty to keep the one you have.</small></label></div></fieldset>
+  </div>
+  <p class="error" role="alert"></p>
+  <div class="buttons"><button type="button" data-close>Cancel</button><button class="primary">Save</button></div>
+</form></dialog>
+
+<dialog id="dialog-html" class="wide"><form method="dialog">
+  <h2>Edit the HTML</h2>
+  <label><span class="label"></span><textarea name="html" class="code" rows="18" spellcheck="false"></textarea><small>Scripts run in the preview and on your website, not in the editor.</small></label>
   <p class="error" role="alert"></p>
   <div class="buttons"><button type="button" data-close>Cancel</button><button class="primary">Save</button></div>
 </form></dialog>

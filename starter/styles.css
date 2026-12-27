@@ -50,7 +50,7 @@ img {
   align-items: center;
   justify-content: space-between;
   gap: 12px 32px;
-  padding: 20px 32px 20px 32px;
+  padding: 26px max(32px, calc(50% - 540px)) 26px max(32px, calc(50% - 540px));
   border-bottom: 1px solid #dfe4ec;
 }
 
@@ -91,11 +91,11 @@ img {
 }
 
 .section {
-  padding: 72px 32px 72px 32px;
+  padding: 104px 32px 104px 32px;
 }
 
 .hero {
-  padding: 112px 32px 112px 32px;
+  padding: 136px 32px 136px 32px;
   background-color: #f2f4f8;
 }
 
@@ -169,11 +169,11 @@ img {
   }
 
   .section {
-    padding: 48px 20px 48px 20px;
+    padding: 72px 20px 72px 20px;
   }
 
   .hero {
-    padding: 72px 20px 72px 20px;
+    padding: 88px 20px 88px 20px;
   }
 
   .site-header {

@@ -2,10 +2,16 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname } from "node:path";
+import { Auth, isProvider } from "./auth.js";
 import { build, contentType, exportSite } from "./build.js";
+import { fromBoxes, toBoxes } from "./code.js";
+import { Connection } from "./connection.js";
 import { SiteError } from "./errors.js";
 import { publish } from "./publish.js";
+import { signInPage } from "./sign-in.js";
 import { MAX_ASSET } from "./store.js";
+import { templates } from "./templates.js";
+import { tidyHtml } from "./tidy.js";
 
 const file = (path) => readFileSync(new URL(path, import.meta.url));
 const { version } = JSON.parse(file("../package.json"));
@@ -14,6 +20,13 @@ const { version } = JSON.parse(file("../package.json"));
 const EDITOR_FILES = {
   "/editor/editor.js": "./editor/editor.js",
   "/editor/blocks.js": "./editor/blocks.js",
+  "/editor/brand.js": "./editor/brand.js",
+  "/editor/sections.js": "./editor/sections.js",
+  "/editor/sections.css": "./editor/sections.css",
+  "/editor/product.webp": "./editor/designs/product.webp",
+  "/editor/developer.webp": "./editor/designs/developer.webp",
+  "/editor/launch.webp": "./editor/designs/launch.webp",
+  "/editor/studio.webp": "./editor/designs/studio.webp",
   "/editor/editor.css": "./editor/editor.css",
   "/editor/sans.woff2": "./fonts/sans.woff2",
   "/editor/icon.svg": "../docs/icon.svg",
@@ -21,7 +34,16 @@ const EDITOR_FILES = {
   "/editor/grapes.min.js": "../vendor/grapesjs/grapes.min.js",
   "/editor/grapes.min.css": "../vendor/grapesjs/grapes.min.css",
 };
-const EDITOR_TYPES = { ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".woff2": "font/woff2" };
+/** All that someone who hasn't signed in can load. */
+const SIGN_IN_FILES = {
+  "/sign-in/sign-in.css": "./editor/sign-in.css",
+  "/sign-in/sans.woff2": "./fonts/sans.woff2",
+  "/sign-in/icon.svg": "../docs/icon.svg",
+  "/sign-in/google.svg": "./third-party/google.svg",
+  "/sign-in/discord.svg": "./third-party/discord.svg",
+  "/sign-in/access.png": "./third-party/cloudflare-cloud.png",
+};
+const EDITOR_TYPES = { ".png": "image/png", ".webp": "image/webp", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".woff2": "font/woff2" };
 
 /**
  * The page you're editing sits inside the editor, so it falls under this policy too: scripts
@@ -31,6 +53,7 @@ const EDITOR_POLICY = [
   "default-src 'none'", "script-src 'self'", "style-src 'self' 'unsafe-inline' https:", "img-src * data: blob:", "media-src *",
   "font-src 'self' data: https:", "connect-src 'self'", "frame-src https:", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
 ].join("; ");
+const SIGN_IN_POLICY = "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 /** A preview does run the site's scripts, but as if it were on a website of its own. */
 const PREVIEW_POLICY = "sandbox allow-scripts allow-forms allow-popups allow-modals; frame-ancestors 'none'";
 const ASSET_POLICY = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
@@ -68,26 +91,31 @@ async function readJson(request) {
 
 /**
  * @param {{ site: import("./store.js").Site, hosts?: string[], password?: string,
- *   cloudflare?: { accountId?: string, token?: string, api?: string, pause?: number } }} options
+ *   data?: string, endpoints?: object, cloudflare?: { accountId?: string, token?: string, api?: string, pause?: number } }} options
  */
-export function createApp({ site, hosts = [], password = "", cloudflare = {} }) {
+export function createApp({ site, hosts = [], password = "", data = "", endpoints = {}, cloudflare = {} }) {
   const allowed = new Set([...LOOPBACK, ...hosts.map(hostname).filter(Boolean)]);
   // Only the editor's own page gets this token, and every call it makes has to carry it.
   const pageToken = randomBytes(32).toString("hex");
   // The preview's address is a secret too, as its files can be loaded without a sign-in.
   const previewToken = randomBytes(24).toString("hex");
   const previewBase = `/preview/${previewToken}/`;
+  const connection = new Connection({ ...cloudflare, folder: data });
+  const auth = new Auth({ password, folder: data, endpoints });
   let publishing = false;
 
   const digest = (value) => createHash("sha256").update(value).digest();
   const same = (a, b) => timingSafeEqual(digest(a), digest(b));
 
-  function signedIn(request) {
-    if (!password) return true;
-    const [, encoded] = /^Basic (\S+)$/i.exec(request.headers.authorization ?? "") ?? [];
-    if (!encoded) return false;
-    const given = Buffer.from(encoded, "base64").toString();
-    return same(given.slice(given.indexOf(":") + 1), password);
+  /**
+   * A website can point its own name at your machine, and would then count as the editor's own
+   * page. Sign-in stops that, as its cookie only goes to the address it was made on. Without
+   * sign-in, only the addresses that are known to be yours are answered.
+   */
+  function known(host) {
+    if (auth.required()) return true;
+    const { url, hosts: added = [] } = auth.config;
+    return allowed.has(hostname(host)) || added.some((one) => hostname(one) === hostname(host)) || (url && new URL(url).hostname === hostname(host));
   }
 
   /** Another website, or a script in your own, can't use the editor through your browser. */
@@ -99,22 +127,23 @@ export function createApp({ site, hosts = [], password = "", cloudflare = {} }) 
     return same(String(request.headers["x-ossite-page"] ?? ""), pageToken);
   }
 
-  const summary = () => {
-    const { pages, name, project } = site.info();
+  const summary = (person) => {
+    const { pages, name, icon, colors, project } = site.info();
     return {
-      name, project, pages, version, previewBase, folder: site.root,
+      name, icon, colors, project, pages, version, templates: Object.keys(templates), previewBase, folder: site.root,
       assets: site.assets(),
-      publishing: { ready: Boolean(cloudflare.accountId && cloudflare.token) },
+      publishing: connection.summary(),
+      person: { method: person.method, name: person.email || person.name || "" },
     };
   };
 
-  async function api(request, url) {
+  async function api(request, url, person, setCookie) {
     const [, , area, name, ...rest] = url.pathname.split("/").map(decodeURIComponent);
     const route = `${request.method} ${area}${name ? "/:name" : ""}${rest.length ? "/more" : ""}`;
     switch (route) {
-      case "GET site": return summary();
+      case "GET site": return summary(person);
       case "GET settings": return site.settings();
-      case "PUT settings": return site.saveSettings(await readJson(request)), summary();
+      case "PUT settings": return site.saveSettings(await readJson(request)), summary(person);
       case "GET pages/:name": return site.open(name);
       case "PUT pages/:name": return site.save(name, await readJson(request));
       case "POST pages": return site.addPage(await readJson(request));
@@ -123,13 +152,34 @@ export function createApp({ site, hosts = [], password = "", cloudflare = {} }) 
       case "GET links/:name": return { pages: site.linkedFrom(name) };
       case "POST assets/:name": return { name: site.addAsset(name, await readBody(request, MAX_ASSET)) };
       case "DELETE assets/:name": return site.deleteAsset(name), {};
+      // Shows a script as text in the box where someone edits HTML, and turns it back after.
+      case "POST font": return site.addFont(), {};
+      case "POST html/:name": {
+        const { html } = await readJson(request);
+        if (typeof html !== "string") throw new SiteError("The HTML is missing.");
+        return { html: name === "text" ? tidyHtml(fromBoxes(html)) : toBoxes(html) };
+      }
+      case "GET sign-in": return auth.settings(request);
+      case "PUT sign-in": {
+        setCookie(await auth.change(request, person, await readJson(request)));
+        return auth.settings(request);
+      }
+      case "DELETE session": {
+        setCookie(auth.endSession(request));
+        return { to: person.method === "access" ? "/cdn-cgi/access/logout" : "/sign-in" };
+      }
+      case "POST cloudflare": {
+        const { accounts } = await connection.connect(await readJson(request));
+        return { accounts, publishing: connection.summary() };
+      }
+      case "DELETE cloudflare": return connection.disconnect(), { publishing: connection.summary() };
       case "POST export": return exportSite(site);
       case "POST publish": {
         const { replace } = await readJson(request);
         if (publishing) throw new SiteError("It's being published already.", 409, "busy");
         publishing = true;
         try {
-          return await publish(site, { ...cloudflare, replace: replace === true });
+          return await publish(site, { ...connection.publishOptions(), replace: replace === true });
         } finally {
           publishing = false;
         }
@@ -144,11 +194,11 @@ export function createApp({ site, hosts = [], password = "", cloudflare = {} }) 
       response.end(request.method === "HEAD" ? undefined : body);
     };
     const plain = (status, message, headers) => send(status, `${message}\n`, { "content-type": "text/plain; charset=utf-8", ...headers });
-    const json = (status, value) => send(status, JSON.stringify(value), { "content-type": "application/json" });
+    const json = (status, value, headers) => send(status, JSON.stringify(value), { "content-type": "application/json", ...headers });
+    const move = (to, cookies = []) => send(303, "", { location: to, ...(cookies.length && { "set-cookie": cookies }) });
 
-    // A website can point its own name at your machine. This check is what stops that.
-    if (!allowed.has(hostname(request.headers.host ?? ""))) {
-      return plain(403, "OSSite doesn't answer to this address. Add it to OSSITE_HOSTS if it's yours.");
+    if (!known(request.headers.host ?? "")) {
+      return plain(403, "OSSite doesn't answer to this address. Add it to OSSITE_HOSTS if it's yours, or switch on sign-in.");
     }
     let url;
     let path;
@@ -170,14 +220,40 @@ export function createApp({ site, hosts = [], password = "", cloudflare = {} }) 
       return send(200, content(), { "content-type": contentType(name), "content-security-policy": PREVIEW_POLICY, "access-control-allow-origin": "*" });
     }
 
-    if (!signedIn(request)) {
-      if (request.headers.authorization) await new Promise((done) => setTimeout(done, 1000));
-      return plain(401, "Sign in to open OSSite.", { "www-authenticate": 'Basic realm="OSSite", charset="UTF-8"' });
+    if (reading && Object.hasOwn(SIGN_IN_FILES, path)) return send(200, file(SIGN_IN_FILES[path]), { "content-type": EDITOR_TYPES[extname(path)] });
+    const person = await auth.who(request);
+    if (path === "/sign-in") {
+      if (person) return move("/");
+      const page = (status, problem) => send(status, signInPage({ name: site.info().name, methods: auth.methods(), url: auth.config.url, problem }), { "content-type": "text/html; charset=utf-8", "content-security-policy": SIGN_IN_POLICY });
+      if (reading) return page(200, url.searchParams.get("problem"));
+      if (request.method !== "POST") return plain(405, "This address can only be opened.");
+      const place = request.headers["sec-fetch-site"];
+      if (place && place !== "same-origin") return plain(403, "Open the sign-in page itself.");
+      const given = new URLSearchParams((await readBody(request, 10_000)).toString()).get("password") ?? "";
+      if (!auth.mayTry(request)) return page(429, "too_many");
+      if (!auth.passwordIs(given)) return page(401, "password");
+      return move("/", [auth.startSession(request, auth.passwordPerson())]);
+    }
+    const [, provider, back] = /^\/sign-in\/(\w+)(\/callback)?$/.exec(path) ?? [];
+    if (reading && isProvider(provider)) {
+      if (back) {
+        const { to, cookies } = await auth.finish(request, provider, url.searchParams);
+        return move(to, cookies);
+      }
+      const { to, cookie } = auth.begin(request, provider);
+      return move(to, cookie ? [cookie] : []);
+    }
+
+    if (!person) {
+      if (path === "/") return move("/sign-in");
+      return path.startsWith("/api/") ? json(401, { error: "You're signed out.", code: "signed_out" }) : plain(401, "Sign in to open OSSite.");
     }
 
     if (path.startsWith("/api/")) {
       if (!fromEditor(request)) return json(403, { error: "Open OSSite again in a normal browser tab.", code: "not_the_editor" });
-      return json(200, (await api(request, url)) ?? {});
+      const cookies = [];
+      const answer = await api(request, url, person, (cookie) => cookie && cookies.push(cookie));
+      return json(200, answer ?? {}, cookies.length && { "set-cookie": cookies });
     }
     if (!reading) return plain(405, "This address can only be opened.");
     if (path === "/") {

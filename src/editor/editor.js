@@ -1,4 +1,6 @@
 import { blocks } from "./blocks.js";
+import { START, WHERE, complete, contrast, firstColor, fonts, recolor } from "./brand.js";
+import { designs, looks, sections } from "./sections.js";
 
 const $ = (selector) => document.querySelector(selector);
 const token = $('meta[name="ossite-page"]').content;
@@ -24,6 +26,7 @@ async function api(method, path, body) {
     throw new ApiError("OSSite isn't running any more. Start it again in the terminal.", "offline");
   }
   const answer = await response.json().catch(() => ({}));
+  if (answer.code === "signed_out") notice("You're signed out.", { label: "Sign in", run: () => leave("/sign-in") });
   if (!response.ok) throw new ApiError(answer.error ?? `OSSite answered with an error (${response.status}).`, answer.code);
   return answer;
 }
@@ -48,8 +51,8 @@ function notice(message, action) {
 
 for (const button of document.querySelectorAll("[data-close]")) button.onclick = () => button.closest("dialog").close();
 
-/** Opens a form. submit() gets its values, and an error keeps the form open. */
-function openForm(id, values, submit) {
+/** Opens a form. submit() gets its values, and an error keeps the form open. after() runs once it's closed. */
+function openForm(id, values, submit, after) {
   const dialog = $(id);
   const form = dialog.querySelector("form");
   const error = form.querySelector(".error");
@@ -66,8 +69,9 @@ function openForm(id, values, submit) {
     const button = event.submitter;
     if (button) button.disabled = true;
     try {
-      await submit(given);
+      const result = await submit(given);
       dialog.close();
+      after?.(result);
     } catch (problem) {
       if (!error) throw problem;
       error.textContent = problem.message;
@@ -139,7 +143,10 @@ const editor = grapesjs.init({
   avoidInlineStyle: true,
   panels: { defaults: [] },
   canvas: { styles: ["/custom.css"] },
-  canvasCss: ".gjs-selected { outline-color: #a85800 !important; }",
+  canvasCss: `
+    .gjs-selected { outline-color: #a85800 !important; }
+    .column:empty, .wrap:empty, .columns:empty, .tile:empty { min-height: 120px; outline: 2px dashed #a8580080; outline-offset: -8px; border-radius: 12px; }
+  `,
   // The editor's own policy keeps these from running. Dropping them would lose part of the site.
   parser: { optionsHtml: { allowUnsafeAttr: true, allowUnsafeAttrValue: true } },
   deviceManager: {
@@ -150,13 +157,14 @@ const editor = grapesjs.init({
       { id: "phone", name: "Phone", width: "390px", widthMedia: "600px" },
     ],
   },
-  blockManager: { appendTo: "#blocks" },
+  selectorManager: { componentFirst: true },
+  blockManager: { appendTo: "#blocks", appendOnClick: (block) => addBlock(block) },
   layerManager: { appendTo: "#layers" },
   traitManager: { appendTo: "#traits" },
   styleManager: {
     appendTo: "#styles",
     sectors: [
-      { name: "Text", open: true, properties: ["font-family", "font-size", "font-weight", "color", "line-height", "letter-spacing", "text-align", "text-decoration", "text-transform"] },
+      { name: "Text", open: true, properties: [{ extend: "font-family", options: Object.entries(fonts).map(([label, id]) => ({ id, label })) }, "font-size", "font-weight", "color", "line-height", "letter-spacing", "text-align", "text-decoration", "text-transform"] },
       { name: "Background and border", open: false, properties: ["background-color", "background", "border", "border-radius", "box-shadow", "opacity"] },
       { name: "Size and space", open: false, properties: ["width", "max-width", "height", "min-height", "margin", "padding"] },
       { name: "Layout", open: false, properties: ["display", "flex-direction", "justify-content", "align-items", "flex-wrap", "gap", "flex-grow", "position", "top", "right", "bottom", "left", "z-index", "overflow"] },
@@ -202,6 +210,12 @@ editor.Components.addType("link", {
       ],
     },
   },
+});
+
+// A section only goes between other sections. Wherever it's let go, it lands in the nearest gap.
+editor.Components.addType("page-section", {
+  isComponent: (el) => el.tagName === "SECTION" && { type: "page-section" },
+  model: { defaults: { tagName: "section", name: "Section", draggable: (_, target) => target === parts.page } },
 });
 
 editor.Components.addType("image", {
@@ -275,9 +289,163 @@ editor.Commands.add("edit-code", () => {
 for (const [category, items] of blocks) {
   for (const [id, label, media, content] of items) {
     // Dropping an image opens the list to choose it from.
-    editor.Blocks.add(id, { label, media, content, category: { id: category, label: category, open: true }, select: true, activate: id === "image" });
+    editor.Blocks.add(id, { label, media, content, category: { id: category, label: category, open: category !== "Simple sections" }, select: true, activate: id === "image" });
   }
 }
+
+/**
+ * The looks of a finished section are only copied to the site once it's used, in the site's own
+ * colors. After that they belong to the site, and can be changed like any other.
+ */
+const chunks = new Map((await (await fetch("/editor/sections.css")).text()).split(/\/\* @/).slice(1).map((part) => {
+  const [name, css] = part.split(/ \*\/\n/);
+  return [name, css];
+}));
+const rules = () => [...editor.Css.getAll().models];
+const nameOf = (rule) => rule.selectorsToString({ skipState: true }) || rule.get("selectorsAdd") || "";
+
+function bringLooks(html) {
+  const used = new Set([...html.matchAll(/\sclass="([^"]*)"/g)].flatMap(([, names]) => names.split(/\s+/)));
+  const known = rules().map((rule) => rule.selectorsToString()).join("\n");
+  for (const [name, css] of chunks) {
+    if (!used.has(name) || new RegExp(`\\.${name}(?![\\w-])`).test(known)) continue;
+    for (const rule of editor.Css.addRules(css)) rule.setStyle(recolor(nameOf(rule), rule.getStyle(), START, colors()));
+  }
+}
+
+/** The part of the page that's right under it, such as a section, that holds this. */
+function partOfPage(component) {
+  let it = component;
+  while (it && it.parent() !== parts.page) it = it.parent();
+  return it;
+}
+
+/** A click on a block puts it after what's selected, or at the end of the page. */
+function addBlock(block, { at: given } = {}) {
+  const content = block.get("content");
+  const html = typeof content === "string" ? content : "";
+  bringLooks(html);
+  const selected = editor.getSelected();
+  let place = parts.page;
+  let at;
+  if (html.startsWith("<section")) {
+    const near = selected && partOfPage(selected);
+    if (near) at = near.index() + 1;
+    at = given ?? at;
+  } else {
+    const boxes = "section, main, div, header, footer";
+    if (selected && selected !== editor.getWrapper()) {
+      place = selected;
+      while (!place.getEl()?.matches(boxes)) {
+        at = place.index() + 1;
+        place = place.parent();
+      }
+    } else place = parts.page.components().models.at(-1) ?? parts.page;
+    // A section keeps its content in one centered box.
+    const box = at === undefined && place.components().models.length === 1 && place.components().at(0);
+    if (box && box.getClasses().includes("wrap")) place = box;
+  }
+  const [added] = place.append(content, at === undefined ? {} : { at });
+  editor.select(added);
+  editor.Canvas.scrollTo(added, { behavior: "smooth", block: "nearest" });
+  if (block.get("activate")) editor.runCommand("open-assets", { target: added, types: ["image"], accept: "image/*" });
+}
+// Where a block is held, inside the page. GrapesJS drops nothing near an edge or between two
+// things, so then it goes to the nearest place that can hold it.
+let held = null;
+const hold = ({ clientX, clientY }) => (held = { x: clientX, y: clientY });
+const letGo = (event) => {
+  if (!event.relatedTarget) held = null;
+};
+editor.on("block:drag:start", () => {
+  held = null;
+  const page = editor.Canvas.getDocument();
+  // Adding the same function twice does nothing, so this can run on every drag.
+  page.addEventListener("dragover", hold, true);
+  page.addEventListener("dragleave", letGo, true);
+});
+editor.on("block:drag:stop", (component, block) => {
+  const landed = component && [component].flat().filter(Boolean);
+  if (landed?.length) return bringLooks(landed.map((one) => one.toHTML()).join(""));
+  if (!held || !block) return;
+  const list = parts.page.components().models;
+  const middle = (one) => {
+    const { top, height } = one.getEl().getBoundingClientRect();
+    return top + height / 2;
+  };
+  const isSection = String(block.get("content")).startsWith("<section");
+  const next = list.findIndex((one) => held.y < middle(one));
+  if (isSection) return addBlock(block, { at: next < 0 ? list.length : next });
+  const near = list.toSorted((a, b) => Math.abs(middle(a) - held.y) - Math.abs(middle(b) - held.y))[0];
+  editor.select(near);
+  addBlock(block);
+});
+
+// Moving a section takes a button here, since dragging one as tall as the screen is hard.
+for (const [name, step] of [["section-up", -1], ["section-down", 1]]) {
+  editor.Commands.add(name, () => {
+    const it = editor.getSelected();
+    const to = it.index() + step;
+    if (it.parent() !== parts.page || to < 0 || to >= parts.page.components().length) return;
+    it.move(parts.page, { at: step > 0 ? to + 1 : to });
+    editor.select(it);
+    editor.Canvas.scrollTo(it, { behavior: "smooth", block: "nearest" });
+  });
+}
+const arrow = (path) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
+const TOOLS = { "tlb-move": "Drag", "tlb-clone": "Copy", "tlb-delete": "Delete" };
+editor.on("component:selected", (component) => {
+  const tools = component.get("toolbar");
+  if (!tools?.length || tools.some((tool) => tool.named)) return;
+  const inPage = component.parent() === parts.page;
+  const named = tools.filter((tool) => typeof tool.command === "string" || !inPage)
+    .map((tool) => ({ ...tool, named: true, attributes: { ...tool.attributes, title: TOOLS[tool.command] ?? "Select what it's in" } }));
+  if (inPage) named.unshift(...[["section-up", "Move up", "M12 19V5M6 11l6-6 6 6"], ["section-down", "Move down", "M12 5v14M6 13l6 6 6-6"]].map(([command, title, path]) => ({ command, label: arrow(path), named: true, attributes: { title } })));
+  component.set("toolbar", named);
+});
+
+// Changes to the look are for one thing, or for everything with the same name.
+
+/** How strong a selector is, counted the way browsers do it. */
+const strength = (selector) => {
+  const count = (pattern) => (selector.match(pattern) ?? []).length;
+  return count(/#[\w-]+/g) * 1e4 + count(/\.[\w-]+|\[[^\]]*\]|(?<!:):(?!:)[\w-]+/g) * 100 + count(/(?:^|[\s>+~])[a-z][\w-]*|::[\w-]+/gi);
+};
+// GrapesJS puts styles for a tag, such as h1, before the ones for a name, such as .display, and
+// leaves out ones such as ".feature h3". The Style tab would then show a size that isn't the one
+// on the page.
+editor.StyleManager.getParentRules = (target, { state = "" } = {}) => {
+  const it = editor.getSelected()?.getEl();
+  if (!it) return [];
+  const width = (text) => parseInt(/\d+/.exec(text ?? "")?.[0] ?? 1e6, 10);
+  const screen = width(editor.Devices.getSelected()?.getWidthMedia());
+  const power = (rule) => Math.max(-1, ...rule.selectorsToString({ skipState: true }).split(",").map((one) => one.trim()).filter((one) => {
+    try {
+      return it.matches(one);
+    } catch {
+      return false;
+    }
+  }).map(strength));
+  return rules().map((rule, i) => ({ rule, i, power: power(rule), width: width(rule.get("mediaText")) }))
+    .filter((one) => one.rule !== target && one.power >= 0 && one.width >= screen && (one.rule.get("state") || "") === state && !["font-face", "keyframes"].includes(one.rule.get("atRuleType")))
+    .sort((a, b) => b.power - a.power || a.width - b.width || b.i - a.i).map((one) => one.rule);
+};
+
+let scope = "one";
+function setScope(next = scope) {
+  scope = next;
+  const selected = editor.getSelected();
+  // The body isn't saved with a page, so its looks have to go to its name.
+  const whole = selected === editor.getWrapper();
+  editor.SelectorManager.setComponentFirst(scope === "one" && !whole);
+  $("#scope").hidden = !selected || whole;
+  $("#selectors").hidden = !selected || whole || scope === "one";
+  $("#style-hint").textContent = !selected ? "Select something on the page to change its look." : whole ? "This changes the whole site." : scope === "one" ? "Changes only the one you selected." : "Changes everything on your site with the names below.";
+  for (const button of document.querySelectorAll("[data-scope]")) button.setAttribute("aria-pressed", String(button.dataset.scope === scope));
+  if (selected) editor.StyleManager.select(selected);
+}
+for (const button of document.querySelectorAll("[data-scope]")) button.onclick = () => setScope(button.dataset.scope);
+editor.on("component:selected component:deselected", () => setScope());
 
 // The page
 
@@ -352,6 +520,7 @@ function save() {
 
 let leaving = false;
 const unsaved = () => last && JSON.stringify(current()) !== last;
+
 addEventListener("beforeunload", (event) => {
   if (!leaving && unsaved()) event.preventDefault();
 });
@@ -374,6 +543,9 @@ editor.onReady(async () => {
   status("Saved");
   document.body.classList.add("ready");
   editor.on("update", changed);
+  editor.Keymaps.add("save-page", "\u2318+s, ctrl+s", () => void save().catch(() => {}), { prevent: true });
+  setScope();
+  welcome();
   editor.on("undo redo", changed);
   editor.on("component:update:classes", (component) => {
     if (component === editor.getWrapper() && component.getClasses().join() !== "site") component.setClass("site");
@@ -474,7 +646,7 @@ $("#preview").onclick = withSaved(() => void window.open(`${site.previewBase}${s
 const suggest = (title) => title.normalize("NFKD").toLowerCase().replace(/[^a-z0-9\s-]/g, "").trim().replace(/[\s-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
 
 $("#add-page").onclick = withSaved(() => {
-  openForm("#dialog-add", { title: "", slug: "", menu: true }, async (given) => {
+  openForm("#dialog-add", { title: "", slug: "", menu: true, template: "blank" }, async (given) => {
     const { slug: added } = await api("POST", "pages", given);
     leave(pageAddress(added));
   });
@@ -511,8 +683,8 @@ $("#delete-page").onclick = async () => {
 };
 
 async function openSettings() {
-  const { name, language, project, css, head } = await api("GET", "settings");
-  openForm("#dialog-settings", { name, language, project, css, head }, async (given) => {
+  const { language, css, head } = await api("GET", "settings");
+  openForm("#dialog-settings", { language, css, head }, async (given) => {
     site = await api("PUT", "settings", given);
     drawPages();
     // The page on screen shows custom.css too.
@@ -528,28 +700,350 @@ $("#open-export").onclick = withSaved(async () => {
   await ask({ title: "Exported", message: [`${files} files are in this folder. You can put them on any web host.`, element("code", folder), ...brokenLinks(broken)] });
 });
 
-$("#publish").onclick = withSaved(async () => {
-  if (!site.publishing.ready) {
-    return void (await ask({ title: "Connect Cloudflare first", message: ["Put CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN in the file .env, in OSSite's folder. Then stop OSSite and start it again.", "The readme has the steps, under Publish to Cloudflare Pages."] }));
+// Colors, fonts and the logo
+
+/** The colors in use now. Someone may have changed them on the Style tab since. */
+function colors() {
+  const found = { ...START, ...site.colors };
+  for (const [role, [name, styles]] of Object.entries(WHERE)) {
+    const style = editor.Css.getRule(name)?.getStyle() ?? {};
+    const color = styles.map((one) => firstColor(style[one])).find(Boolean);
+    if (color) found[role] = color;
   }
-  if (!site.project) {
-    await openSettings();
-    $("#dialog-settings").querySelector("[name=project]").focus();
+  return found;
+}
+
+function useColors(next) {
+  const from = colors();
+  const to = complete(next);
+  for (const rule of rules()) {
+    const style = rule.getStyle();
+    const changed = recolor(nameOf(rule), style, from, to);
+    if (JSON.stringify(changed) !== JSON.stringify(style)) rule.setStyle(changed);
+  }
+  return to;
+}
+
+const HEADINGS = "h1, h2, h3";
+const fontOf = (name) => editor.Css.getRule(name)?.getStyle()["font-family"] ?? "";
+const sameFont = (a, b) => a.replace(/["'\s]/g, "").toLowerCase() === b.replace(/["'\s]/g, "").toLowerCase();
+function useFont(name, family) {
+  const rule = editor.Css.getRule(name) ?? editor.Css.setRule(name, {});
+  const { "font-family": _, ...style } = rule.getStyle();
+  rule.setStyle(family ? { ...style, "font-family": family } : style);
+}
+
+const logo = () => parts.header.find("img.site-logo")[0];
+const siteName = () => parts.header.find(".site-name")[0];
+const escapeHtml = (text) => element("p", text).innerHTML.replaceAll('"', "&quot;");
+
+function useLogo(src, name, showName) {
+  const link = siteName() ?? parts.header.append('<a class="site-name" href="index.html"></a>', { at: 0 })[0];
+  const image = src ? `<img class="site-logo" src="${escapeHtml(src)}" alt="${showName ? "" : escapeHtml(name)}">` : "";
+  link.components(image + (showName || !src ? `<span>${escapeHtml(name)}</span>` : ""));
+  if (src && !editor.Css.getRule(".site-logo")) editor.Css.setRule(".site-logo", { height: "40px", width: "auto", "margin-right": "12px", "vertical-align": "middle" });
+}
+
+/** A place to choose one image. get() is its address in the site, or nothing. */
+function picker(id, start) {
+  const box = $(id);
+  const [input] = box.getElementsByTagName("input");
+  const shown = box.querySelector(".shown");
+  let value = start;
+  const draw = () => {
+    shown.classList.toggle("has", Boolean(value));
+    if (value) shown.querySelector("img").src = value;
+    box.querySelector(".quiet").hidden = !value;
+  };
+  input.value = "";
+  input.onchange = async () => {
+    const [added] = await upload([...input.files]);
+    if (added) value = added.src;
+    draw();
+  };
+  box.querySelector(".quiet").onclick = () => {
+    value = "";
+    draw();
+  };
+  draw();
+  return { get: () => value };
+}
+
+function openBrand() {
+  const dialog = $("#dialog-brand");
+  const form = dialog.querySelector("form");
+  const field = form.elements;
+  const before = colors();
+  const link = siteName();
+  const written = link?.getEl()?.textContent.trim() ?? "";
+  const logoPicker = picker("#pick-logo", logo()?.getAttributes().src ?? "");
+  const iconPicker = picker("#pick-icon", site.icon ? `assets/${site.icon}` : "");
+  const base = fontOf(".site");
+  const heads = fontOf(HEADINGS);
+  const options = (select, now, first) => {
+    select.replaceChildren(...(first ? [element("option", first, { value: "" })] : []), ...Object.entries(fonts).map(([label, value]) => element("option", label, { value })));
+    if (now && !Object.values(fonts).some((one) => sameFont(one, now))) select.append(element("option", "The one you have now", { value: now }));
+    select.value = Object.values(fonts).find((one) => sameFont(one, now)) ?? now;
+  };
+  options(field.font, base);
+  options(field.headings, heads, "Same as the rest");
+  const roles = ["background", "text", "button", "link", "second"];
+  const chosen = () => Object.fromEntries(roles.map((role) => [role, field[role].value]));
+  const draw = () => {
+    const now = chosen();
+    const sample = dialog.querySelector(".sample");
+    sample.style.cssText = `background:${now.background};color:${now.text};font-family:${field.font.value}`;
+    sample.querySelector("strong").style.fontFamily = field.headings.value || "inherit";
+    sample.querySelector("span").style.color = now.link;
+    sample.querySelector("b").style.cssText = `background:${now.button};color:${recolor(".button", { color: "#ffffff" }, before, complete(now)).color}`;
+    dialog.querySelector(".advice").textContent = contrast(now.text, now.background) < 4.5 ? "The text is hard to read on this background." : contrast(now.link, now.background) < 3 ? "Links are hard to see on this background." : "";
+  };
+  dialog.querySelector(".looks").replaceChildren(...Object.entries(looks).map(([label, look]) => {
+    const button = element("button", "", { type: "button" });
+    const dot = element("i");
+    dot.append(...[look.background, look.button, look.second].map((color) => Object.assign(element("b"), { style: `background:${color}` })));
+    button.append(dot, label);
+    button.onclick = () => {
+      for (const role of roles) field[role].value = look[role];
+      draw();
+    };
+    return button;
+  }));
+  form.oninput = draw;
+  openForm("#dialog-brand", { name: site.name, showName: !logo() || Boolean(written), ...Object.fromEntries(roles.map((role) => [role, before[role]])) }, async (given) => {
+    const old = site.name;
+    const now = chosen();
+    const wantsFont = [given.font, given.headings].some((family) => family.includes("Hanken"));
+    if (wantsFont) {
+      await api("POST", "font");
+      if (!editor.getCss({ keepUnusedStyles: true }).includes("hanken-grotesk.woff2")) editor.Css.addRules('@font-face { font-family: "Hanken Grotesk"; src: url("assets/hanken-grotesk.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }');
+    }
+    const recolored = roles.some((role) => now[role] !== before[role]);
+    const next = recolored ? useColors(now) : site.colors;
+    site = await api("PUT", "settings", { name: given.name, icon: iconPicker.get().replace("assets/", ""), colors: next });
+    if (!sameFont(given.font, base)) useFont(".site", given.font);
+    if (!sameFont(given.headings, heads)) useFont(HEADINGS, given.headings);
+    const src = logoPicker.get();
+    const had = logo()?.getAttributes().src ?? "";
+    // The name in the header may say something else on purpose. Then only a new logo changes it.
+    const follows = !written || written === old;
+    if (src !== had || (follows && site.name !== old) || (src && given.showName !== Boolean(written))) useLogo(src, follows ? site.name : written, given.showName);
+    drawPages();
+  });
+  draw();
+}
+$("#open-brand").onclick = withSaved(openBrand);
+
+// Designs
+
+function useDesign(design, withColors) {
+  const html = design.parts.map((part) => sections[part]).join("\n");
+  if (withColors) {
+    const next = useColors(looks[design.look]);
+    api("PUT", "settings", { colors: next }).then((answer) => (site = answer), (error) => notice(error.message));
+    site.colors = next;
+  }
+  bringLooks(html);
+  // Lines the header up with the sections. Sites from before 0.2 have it at the edges.
+  const header = editor.Css.getRule(".site-header");
+  const { "padding-left": left, "padding-right": right, padding } = header?.getStyle() ?? {};
+  const edge = "max(32px, calc(50% - 540px))";
+  const section = editor.Css.getRule(".section");
+  if (section?.getStyle()["padding-top"] === "72px") section.addStyle({ "padding-top": "104px", "padding-bottom": "104px" });
+  if (left === "32px" && right === "32px") header.addStyle({ "padding-left": edge, "padding-right": edge });
+  else if (/^20px 32px(?: 20px 32px)?$/.test(padding)) header.addStyle({ padding: `20px ${edge}` });
+  editor.select();
+  parts.page.components(html);
+  editor.Canvas.getWindow()?.scrollTo(0, 0);
+}
+
+function openDesigns() {
+  const dialog = $("#dialog-designs");
+  dialog.querySelector(".designs").replaceChildren(...designs.map((design) => {
+    const button = element("button", "", { type: "button" });
+    const words = element("span", design.name);
+    words.append(element("small", design.about));
+    button.append(element("img", "", { src: `/editor/${design.id}.webp`, alt: "" }), words);
+    button.onclick = async () => {
+      const { checked } = dialog.querySelector("[name=colors]");
+      dialog.close();
+      const fresh = parts.page.toHTML().includes("Say what you do here");
+      if (!fresh && !(await ask({ title: "Replace what's on this page?", message: [`${design.name} takes the place of everything between the header and the footer on ${here.title}.`], yes: "Replace it", cancel: true, danger: true }))) return;
+      useDesign(design, checked);
+    };
+    return button;
+  }));
+  dialog.showModal();
+}
+$("#open-designs").onclick = withSaved(openDesigns);
+
+/** The first time, there's nothing worth keeping yet, so this starts with a choice of designs. */
+function welcome() {
+  try {
+    if (site.name !== "My site" || slug !== "index" || localStorage.getItem("ossite-welcome")) return;
+    localStorage.setItem("ossite-welcome", "1");
+  } catch {
     return;
   }
-  if (!(await ask({ title: "Publish your site?", message: [`Everyone can see it after this. It goes to the Cloudflare project "${site.project}".`], yes: "Publish", cancel: true }))) return;
-  status("Publishing");
-  try {
-    const send = (replace) => api("POST", "publish", { replace });
-    const result = await send(false).catch(async (error) => {
-      if (error.code !== "project_exists") throw error;
-      const sure = await ask({ title: "Replace the website that's there?", message: [error.message], yes: "Replace it", cancel: true, danger: true });
-      return sure ? send(true) : null;
-    });
-    if (!result) return;
-    const link = element("a", result.url, { href: result.url, target: "_blank", rel: "noopener" });
-    await ask({ title: "Published", message: [link, "A new address can take a few minutes to work.", ...brokenLinks(result.broken)] });
-  } finally {
-    status("Saved");
-  }
+  openDesigns();
+}
+
+// The HTML of anything
+
+const inPart = (component) => Object.values(parts).includes(component);
+$("#edit-html").onclick = async () => {
+  const selected = editor.getSelected();
+  const it = !selected || selected === editor.getWrapper() ? parts.page : selected;
+  const { html } = await api("POST", "html/text", { html: it.toHTML() });
+  $("#dialog-html .label").textContent = it.getName();
+  openForm("#dialog-html", { html }, async (given) => {
+    const { html: next } = await api("POST", "html/boxes", { html: given.html });
+    if (!inPart(it)) return void editor.select(next.trim() ? it.replaceWith(next)[0] : it.remove() && undefined);
+    // The header, the page and the footer stay where they are, so only what's in them changes.
+    const [root] = new DOMParser().parseFromString(single(next, it.get("tagName")), "text/html").body.children;
+    const attributes = Object.fromEntries([...root.attributes].filter(({ name }) => name !== "class").map(({ name, value }) => [name, value]));
+    it.setAttributes(attributes);
+    it.setClass(root.className);
+    it.components(root.innerHTML);
+  });
+};
+const htmlOf = () => {
+  const selected = editor.getSelected();
+  $("#edit-html-of").textContent = `Of: ${(!selected || selected === editor.getWrapper() ? parts.page : selected)?.getName() ?? ""}`;
+};
+editor.on("component:selected component:deselected", htmlOf);
+
+// Who's signed in
+
+const WAYS = { access: "Cloudflare", google: "Google", discord: "Discord", password: "the password" };
+const FACES = { access: "/sign-in/access.png", google: "/sign-in/google.svg", discord: "/sign-in/discord.svg" };
+function drawMe() {
+  const { method, name } = site.person;
+  $("#me .face img").src = FACES[method] ?? "/editor/icon.svg";
+  $("#me .who").textContent = name || (method === "none" ? "No sign-in" : "Account");
+  $("#me .how").textContent = method === "none" ? "Anyone who can reach this address can edit your site." : `Signed in with ${WAYS[method]}`;
+  $("#me .full").textContent = name;
+  $("#sign-out").hidden = method === "none";
+}
+drawMe();
+document.addEventListener("pointerdown", (event) => {
+  if (!event.target.closest("#me")) $("#me").open = false;
 });
+$("#me").onkeydown = (event) => {
+  if (event.key === "Escape") $("#me").open = false;
+};
+$("#sign-out").onclick = withSaved(async () => {
+  const { to } = await api("DELETE", "session");
+  leave(to);
+});
+
+$("#open-sign-in").onclick = async () => {
+  $("#me").open = false;
+  const now = await api("GET", "sign-in").catch((error) => void notice(error.message));
+  if (!now) return;
+  const dialog = $("#dialog-sign-in");
+  const field = dialog.querySelector("form").elements;
+  const draw = () => {
+    dialog.querySelector(".ways").hidden = field.open.checked;
+    for (const way of ["access", "google", "discord", "password"]) dialog.querySelector(`[data-way=${way}] .set`).hidden = !field[`${way}On`].checked;
+    $("#allow").hidden = !field.googleOn.checked && !field.discordOn.checked;
+    const address = field.url.value.trim().replace(/\/+$/, "") || "https://site.example.com";
+    for (const way of ["google", "discord"]) dialog.querySelector(`[data-way=${way}] .back`).textContent = `${/^https?:/.test(address) ? address : `https://${address}`}/sign-in/${way}/callback`;
+  };
+  dialog.querySelector("form").oninput = draw;
+  const found = now.detected && !(now.methods.access && now.detected.aud === now.access.aud) ? now.detected : null;
+  const box = dialog.querySelector(".found");
+  box.hidden = !found;
+  if (found) {
+    box.querySelector("p").textContent = `This address is behind Cloudflare Access, for the team ${found.team}.`;
+    box.querySelector("button").onclick = () => {
+      Object.assign(field.team, { value: found.team });
+      Object.assign(field.aud, { value: found.aud });
+      field.accessOn.checked = true;
+      field.open.checked = false;
+      box.hidden = true;
+      draw();
+    };
+  }
+  for (const way of ["google", "discord"]) field[`${way}Secret`].placeholder = now[way].secret ? "Saved. Leave it empty to keep it." : "";
+  openForm("#dialog-sign-in", {
+    open: now.open, url: now.url || (location.protocol === "https:" ? location.origin : ""), allow: now.allow,
+    accessOn: now.methods.access, team: now.access.team, aud: now.access.aud,
+    googleOn: Boolean(now.google.id), googleId: now.google.id, googleSecret: "", discordOn: Boolean(now.discord.id), discordId: now.discord.id, discordSecret: "",
+    passwordOn: now.methods.password, password: "",
+  }, async (given) => {
+    await api("PUT", "sign-in", {
+      open: given.open, url: given.url, allow: given.allow,
+      access: { on: given.accessOn, team: given.team, aud: given.aud }, google: { on: given.googleOn, id: given.googleId, secret: given.googleSecret },
+      discord: { on: given.discordOn, id: given.discordId, secret: given.discordSecret }, password: { on: given.passwordOn, value: given.password },
+    });
+    site = await api("GET", "site");
+    drawMe();
+  });
+  draw();
+};
+
+// Publishing
+
+const TOKEN_FORM = `https://dash.cloudflare.com/profile/api-tokens?${new URLSearchParams({ permissionGroupKeys: JSON.stringify([{ key: "page", type: "edit" }]), accountId: "*", zoneId: "all", name: "OSSite" })}`;
+
+function connectCloudflare() {
+  const dialog = $("#dialog-connect");
+  const which = $("#which-account");
+  const byId = $("#account-id");
+  dialog.querySelector("a.button").href = TOKEN_FORM;
+  dialog.querySelector(".plain").hidden = isSecureContext;
+  which.hidden = true;
+  byId.hidden = true;
+  which.querySelector("select").replaceChildren();
+  openForm("#dialog-connect", { token: "", accountId: "" }, async (given) => {
+    try {
+      const account = byId.hidden ? given.account : given.accountId;
+      const { accounts, publishing } = await api("POST", "cloudflare", { token: given.token, account });
+      if (accounts) {
+        which.querySelector("select").replaceChildren(...accounts.map(({ id, name }) => element("option", name, { value: id })));
+        which.hidden = false;
+        throw new ApiError("This token works for more than one account. Choose the one to publish to.");
+      }
+      site.publishing = publishing;
+    } catch (error) {
+      if (error.code === "need_account") byId.hidden = false;
+      throw error;
+    }
+  }, () => void publish());
+}
+
+async function publish() {
+  const dialog = $("#dialog-publish");
+  const { account, fixed } = site.publishing;
+  dialog.querySelector(".account span").textContent = account ? `Cloudflare account: ${account}` : "Connected to Cloudflare";
+  $("#disconnect").hidden = fixed;
+  $("#disconnect").onclick = async () => {
+    dialog.close();
+    try {
+      ({ publishing: site.publishing } = await api("DELETE", "cloudflare"));
+      await ask({ title: "Disconnected", message: ["OSSite has forgotten the token. To make sure nobody can use it, delete it in Cloudflare too, under My Profile, then API Tokens."] });
+    } catch (error) {
+      notice(error.message);
+    }
+  };
+  openForm("#dialog-publish", { project: site.project || suggest(site.name).slice(0, 58) || "my-site" }, async ({ project }) => {
+    if (project !== site.project) site = await api("PUT", "settings", { project });
+    status("Publishing");
+    try {
+      const send = (replace) => api("POST", "publish", { replace });
+      return await send(false).catch(async (error) => {
+        if (error.code !== "project_exists") throw error;
+        const sure = await ask({ title: "Replace the website that's there?", message: [error.message], yes: "Replace it", cancel: true, danger: true });
+        if (!sure) throw new ApiError("Nothing was published. Choose another address.");
+        return send(true);
+      });
+    } finally {
+      status("Saved");
+    }
+  }, (result) => {
+    const link = element("a", result.url, { href: result.url, target: "_blank", rel: "noopener" });
+    ask({ title: "Your site is live", message: [link, "A new address can take a few minutes to work.", ...brokenLinks(result.broken)] });
+  });
+}
+$("#publish").onclick = withSaved(() => (site.publishing.ready ? publish() : connectCloudflare()));

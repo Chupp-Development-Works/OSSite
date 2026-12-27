@@ -24,6 +24,8 @@ export function build(site, { clean = false } = {}) {
   const footer = site.read("blocks", "footer.html").trim();
   const head = site.readOptional("head.html").trim();
   const custom = site.readOptional("custom.css");
+  // It can be missing if the file was removed by hand.
+  const icon = site.assets().includes(info.icon) && `assets/${info.icon}`;
   const files = new Map();
   const broken = [];
   const address = (slug) => (clean ? (slug === "index" ? "./" : `./${slug}`) : `${slug}.html`);
@@ -50,6 +52,7 @@ export function build(site, { clean = false } = {}) {
       clean && page.slug === "404" && '<base href="/">',
       `<title>${escapeHtml(title)}</title>`,
       page.description && `<meta name="description" content="${escapeHtml(page.description)}">`,
+      icon && `<link rel="icon" href="${icon}">`,
       '<link rel="stylesheet" href="styles.css">',
       custom.trim() && '<link rel="stylesheet" href="custom.css">',
       head,
