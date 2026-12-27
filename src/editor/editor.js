@@ -146,6 +146,9 @@ const editor = grapesjs.init({
   canvasCss: `
     .gjs-selected { outline-color: #a85800 !important; }
     .column:empty, .wrap:empty, .columns:empty, .tile:empty { min-height: 120px; outline: 2px dashed #a8580080; outline-offset: -8px; border-radius: 12px; }
+    main:not(:has(> *)) { min-height: 65vh; display: grid; place-content: center; margin: 24px; padding: 40px; border: 3px dashed #a85800; border-radius: 20px; background: #a858000d; text-align: center; }
+    main:not(:has(> *))::before { content: "Drop a block here"; font: 700 28px/1.4 system-ui, sans-serif; color: #a85800; }
+    main:not(:has(> *))::after { content: "Or click one on the Add tab, or pick a page under Designs."; font: 400 18px/1.6 system-ui, sans-serif; opacity: .75; }
   `,
   // The editor's own policy keeps these from running. Dropping them would lose part of the site.
   parser: { optionsHtml: { allowUnsafeAttr: true, allowUnsafeAttrValue: true } },
@@ -313,11 +316,22 @@ function bringLooks(html) {
   }
 }
 
+/** What's right under the page. Loose text between sections has no size, so it's left out. */
+const pieces = () => parts.page.components().models.filter((one) => one.getEl()?.nodeType === 1);
+
 /** The part of the page that's right under it, such as a section, that holds this. */
 function partOfPage(component) {
   let it = component;
   while (it && it.parent() !== parts.page) it = it.parent();
   return it;
+}
+
+/** Gives something that sits straight on the page a section around it, so it has room and lines up. */
+function giveSection(component) {
+  if (component.parent() !== parts.page || component.get("tagName") === "section") return;
+  const [section] = parts.page.append('<section class="section"><div class="wrap"></div></section>', { at: component.index() });
+  component.move(section.components().at(0), { at: 0 });
+  editor.select(component);
 }
 
 /** A click on a block puts it after what's selected, or at the end of the page. */
@@ -340,12 +354,13 @@ function addBlock(block, { at: given } = {}) {
         at = place.index() + 1;
         place = place.parent();
       }
-    } else place = parts.page.components().models.at(-1) ?? parts.page;
+    } else place = pieces().findLast((one) => one.get("tagName") === "section") ?? parts.page;
     // A section keeps its content in one centered box.
     const box = at === undefined && place.components().models.length === 1 && place.components().at(0);
     if (box && box.getClasses().includes("wrap")) place = box;
   }
   const [added] = place.append(content, at === undefined ? {} : { at });
+  giveSection(added);
   editor.select(added);
   editor.Canvas.scrollTo(added, { behavior: "smooth", block: "nearest" });
   if (block.get("activate")) editor.runCommand("open-assets", { target: added, types: ["image"], accept: "image/*" });
@@ -366,18 +381,20 @@ editor.on("block:drag:start", () => {
 });
 editor.on("block:drag:stop", (component, block) => {
   const landed = component && [component].flat().filter(Boolean);
-  if (landed?.length) return bringLooks(landed.map((one) => one.toHTML()).join(""));
+  if (landed?.length) {
+    bringLooks(landed.map((one) => one.toHTML()).join(""));
+    return landed.forEach(giveSection);
+  }
   if (!held || !block) return;
-  const list = parts.page.components().models;
+  const list = pieces();
   const middle = (one) => {
     const { top, height } = one.getEl().getBoundingClientRect();
     return top + height / 2;
   };
   const isSection = String(block.get("content")).startsWith("<section");
-  const next = list.findIndex((one) => held.y < middle(one));
-  if (isSection) return addBlock(block, { at: next < 0 ? list.length : next });
+  if (isSection) return addBlock(block, { at: list.find((one) => held.y < middle(one))?.index() ?? parts.page.components().length });
   const near = list.toSorted((a, b) => Math.abs(middle(a) - held.y) - Math.abs(middle(b) - held.y))[0];
-  editor.select(near);
+  editor.select(near ?? null);
   addBlock(block);
 });
 
@@ -462,8 +479,11 @@ function single(html, tag) {
 
 function show(files) {
   revision = files.revision;
+  // With only a line break in it, GrapesJS would take an empty page for a piece of text, and
+  // nothing can be dropped in one.
+  const page = files.page.replace(/^(\s*<main\b[^>]*>)\s+(<\/main>\s*)$/, "$1$2");
   editor.setStyle(files.css);
-  editor.setComponents(single(files.header, "header") + single(files.page, "main") + single(files.footer, "footer"));
+  editor.setComponents(single(files.header, "header") + single(page, "main") + single(files.footer, "footer"));
   Object.keys(PARTS).forEach((part, i) => {
     parts[part] = editor.getWrapper().components().at(i);
     parts[part].set({ removable: false, draggable: false, copyable: false, name: PARTS[part], "custom-name": PARTS[part] });
