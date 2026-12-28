@@ -31,7 +31,7 @@ main() {
   docker info >/dev/null 2>&1 || fail "Docker isn't running"
 
   local address
-  address=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -n 1)
+  address=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -n 1) || true
   [ -n "$address" ] || address=$(hostname -I | awk '{print $1}')
   [ -n "$address" ] || fail "could not find this machine's address"
 
