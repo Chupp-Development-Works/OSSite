@@ -155,8 +155,9 @@ export async function publish(site, { accountId, token, replace = false, offline
     form.append("branch", found.production_branch || "main");
     form.append("commit_message", offline ? OFFLINE : "OSSite");
     const deployment = await call(api, `${here}/deployments`, { token, method: "POST", form });
-    site.writeLocal({ published: target, wentBack: undefined });
-    return { url: addressOf(found) || deployment.url, files: entries.length, broken };
+    const url = addressOf(found) || deployment.url;
+    site.writeLocal({ published: target, url, offline, wentBack: undefined });
+    return { url, files: entries.length, broken };
   } catch (error) {
     throw explain(error, "Publishing stopped");
   }
@@ -195,7 +196,7 @@ export async function goBack(site, { id, ...options }) {
   try {
     const { canonical_deployment: before } = await retry(() => call(api, here, { token }), pause);
     await retry(() => call(api, `${here}/deployments/${encodeURIComponent(to.id)}/rollback`, { token, method: "POST" }), pause);
-    site.writeLocal({ wentBack: { from: before?.id, to: to.id } });
+    site.writeLocal({ url, offline: to.offline, wentBack: { from: before?.id, to: to.id } });
     return { url };
   } catch (error) {
     throw explain(error, "It couldn't go back");

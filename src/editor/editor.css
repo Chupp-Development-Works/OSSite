@@ -31,7 +31,7 @@ button:disabled { opacity: .5; cursor: default; }
 aside { background: var(--side); color: #c3cddd; padding: 28px 16px 16px; display: flex; flex-direction: column; gap: 26px; min-width: 0; min-height: 0; overflow: hidden auto; }
 aside > * { flex: none; min-width: 0; max-width: 100%; }
 aside :focus-visible { outline-color: #ffb347; outline-offset: -3px; }
-.brand { display: flex; align-items: center; gap: 10px; padding: 0 10px; }
+.brand { flex: none; display: flex; align-items: center; gap: 10px; padding: 0 10px; }
 .word { font-size: 1.375rem; font-weight: 800; color: #fff; letter-spacing: -.01em; line-height: 1; }
 .word b { font-weight: 800; color: #ffb347; }
 #site-name { padding: 0 10px; color: #fff; font-size: 1.125rem; font-weight: 700; overflow-wrap: anywhere; }
@@ -386,3 +386,8 @@ select[data-dressed] { display: none !important; }
 #versions strong { display: block; font-weight: 600; }
 #versions small { color: var(--soft); }
 #versions .live { padding: 4px 12px; border-radius: 999px; background: #d9f3e3; color: #0f5a2e; font-size: .875rem; font-weight: 600; }
+
+/* Brands, in the Branding window */
+.brand-row { display: flex; align-items: end; gap: 10px; }
+.brand-row label { flex: 1; min-width: 0; }
+.brand-row button { flex: none; min-height: 2.75rem; }

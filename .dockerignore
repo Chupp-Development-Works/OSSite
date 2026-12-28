@@ -1,6 +1,7 @@
 .git
 .env
 site
+sites
 data
 test
 docs/*.png

@@ -12,6 +12,7 @@
 <body>
 <aside>
   <div class="brand"><img src="/editor/mark.svg" alt="" width="32" height="32"><span class="word">OS<b>Site</b></span></div>
+  <button type="button" id="all-sites"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M11.500 5 6.500 10l5 5"/></svg>All sites</button>
   <p id="site-name"></p>
   <section class="side-group pages">
     <div class="side-top"><h2>Pages</h2><button type="button" id="add-page"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg>Add</button></div>
@@ -24,11 +25,7 @@
     <button type="button" id="open-settings"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h7M14 6h3M12 4v4M3 14h3M10 14h7M8 12v4"/></svg>Site settings</button>
     <button type="button" id="open-export"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9M6.500 8.500 10 12l3.500-3.500M4 16h12"/></svg>Export files</button>
   </section>
-  <button type="button" id="new-version" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 16V5M5.500 9.500 10 5l4.500 4.500"/></svg><span></span></button>
-  <details id="me"><summary><span class="face"><img alt=""></span><span class="who"></span></summary>
-    <div class="menu"><p class="how"></p><p class="full"></p><button type="button" id="open-sign-in">Sign-in settings</button><button type="button" id="check-updates">Check for updates</button><button type="button" id="sign-out">Sign out</button><p id="version"></p></div>
-  </details>
-</aside>
+<!-- account-menu --></aside>
 
 <main>
   <header class="bar">
@@ -154,6 +151,8 @@
 
 <dialog id="dialog-brand" class="wide"><form method="dialog">
   <h2>Branding</h2>
+  <div class="brand-row"><label>Start from a brand<select id="which-brand"></select></label><button type="button" id="keep-brand">Save as a brand</button></div>
+  <p class="advice" id="brand-state" role="status"></p>
   <label>Site name<input name="name" required maxlength="120" autocomplete="off"></label>
   <div class="pair even">
     <div class="pick" id="pick-logo"><span class="label">Logo</span><div class="shown"><img alt=""><span>None</span></div><div class="row"><label class="button">Choose<input type="file" accept="image/*"></label><button type="button" class="quiet">Remove</button></div></div>
@@ -181,6 +180,13 @@
   <p class="advice" role="status"></p>
   <p class="error" role="alert"></p>
   <div class="buttons"><button type="button" data-close>Cancel</button><button class="primary">Save</button></div>
+</form></dialog>
+
+<dialog id="dialog-keep-brand"><form method="dialog">
+  <h2>Save as a brand</h2>
+  <label>Name<input name="name" required maxlength="60" autocomplete="off"><small>It keeps the logo, favicon, colors, fonts and sizes, for you to use on any of your sites. A brand that has this name already is replaced.</small></label>
+  <p class="error" role="alert"></p>
+  <div class="buttons"><button type="button" data-close>Cancel</button><button class="primary">Save the brand</button></div>
 </form></dialog>
 
 <dialog id="dialog-connect"><form method="dialog">
@@ -214,40 +220,6 @@
   <div class="buttons"><button type="button" class="danger" id="take-offline" hidden>Take it offline</button><button class="primary">Close</button></div>
 </form></dialog>
 
-<dialog id="dialog-sign-in" class="wide"><form method="dialog">
-  <h2>Sign-in settings</h2>
-  <div class="found" hidden><p></p><button type="button">Use it</button></div>
-  <label class="check"><input type="checkbox" name="open">Nobody has to sign in<small>Anyone who can reach this address can then change and publish your site.</small></label>
-  <div class="ways">
-    <label>The address people open<input name="url" placeholder="https://site.example.com" autocomplete="off" spellcheck="false"><small>Google and Discord need it, and Cloudflare's button on the sign-in page leads to it. It has to start with https://.</small></label>
-    <fieldset data-way="access"><label class="check"><input type="checkbox" name="accessOn"><span class="face"><img src="/sign-in/access.png" alt=""></span>Cloudflare</label>
-      <div class="set"><p>For an address that's behind Cloudflare Access. Open OSSite there first, and it fills these in for you.</p>
-        <div class="pair"><label>Team name<input name="team" autocomplete="off" spellcheck="false"></label></div>
-        <label>Application AUD tag<input name="aud" autocomplete="off" spellcheck="false"></label></div></fieldset>
-    <fieldset data-way="google"><label class="check"><input type="checkbox" name="googleOn"><span class="face"><img src="/sign-in/google.svg" alt=""></span>Google</label>
-      <div class="set"><p>In <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Google Cloud</a>, make an OAuth client ID for a web application with this redirect URI:</p><code class="back"></code>
-        <div class="pair even"><label>Client ID<input name="googleId" autocomplete="off" spellcheck="false"></label><label>Client secret<input name="googleSecret" type="password" autocomplete="off"></label></div></div></fieldset>
-    <fieldset data-way="discord"><label class="check"><input type="checkbox" name="discordOn"><span class="face"><img src="/sign-in/discord.svg" alt=""></span>Discord</label>
-      <div class="set"><p>In the <a href="https://discord.com/developers/applications" target="_blank" rel="noopener">Discord developer portal</a>, make an application. Under OAuth2, add this redirect:</p><code class="back"></code>
-        <div class="pair even"><label>Client ID<input name="discordId" autocomplete="off" spellcheck="false"></label><label>Client secret<input name="discordSecret" type="password" autocomplete="off"></label></div></div></fieldset>
-    <label id="allow">Who may sign in with Google or Discord<textarea name="allow" rows="3" spellcheck="false" placeholder="you@example.com"></textarea><small>One email address on each line.</small></label>
-    <fieldset data-way="password"><label class="check"><input type="checkbox" name="passwordOn"><span class="face"><img src="/sign-in/icon.svg" alt=""></span>Password</label>
-      <div class="set"><label>New password<input name="password" type="password" autocomplete="new-password" minlength="12"><small>At least 12 characters. Leave it empty to keep the one you have.</small></label></div></fieldset>
-  </div>
-  <p class="error" role="alert"></p>
-  <div class="buttons"><button type="button" data-close>Cancel</button><button class="primary">Save</button></div>
-</form></dialog>
-
-<dialog id="dialog-updates"><form method="dialog">
-  <h2>Updates</h2>
-  <p class="state" role="status"></p>
-  <div class="news" hidden></div>
-  <div class="how" hidden><p></p><pre><code></code></pre><button type="button">Copy</button></div>
-  <label class="check"><input type="checkbox" name="auto">Check once a day<small>OSSite asks GitHub for its list of versions. It sends nothing about you or your site.</small></label>
-  <p class="error" role="alert"></p>
-  <div class="buttons"><button class="primary">Close</button></div>
-</form></dialog>
-
 <dialog id="dialog-html" class="wide"><form method="dialog">
   <h2>Edit the HTML</h2>
   <label><span class="label"></span><textarea name="html" class="code" rows="18" spellcheck="false"></textarea><small>Scripts run in the preview and on your website, not in the editor.</small></label>
@@ -261,11 +233,7 @@
   <div class="buttons"><button type="button" data-close>Cancel</button><button class="primary">Save</button></div>
 </form></dialog>
 
-<dialog id="dialog-ask"><form method="dialog">
-  <h2></h2>
-  <div class="message"></div>
-  <div class="buttons"><button type="button" data-close>Cancel</button><button class="primary" value="yes"></button></div>
-</form></dialog>
+<!-- account-dialogs -->
 
 <script src="/editor/grapes.min.js"></script>
 <script type="module" src="/editor/editor.js"></script>

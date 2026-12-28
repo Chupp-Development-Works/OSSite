@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { Auth, MIN_PASSWORD } from "./auth.js";
 import { SiteError } from "./errors.js";
 import { createApp } from "./server.js";
+import { Sites } from "./sites.js";
 import { Site } from "./store.js";
 
 const env = (name) => (process.env[name] ?? "").trim();
@@ -27,16 +28,18 @@ if (!auth.required() && !auth.config.open && (hosts.length || (!local && env("OS
   stop(`Other machines could open OSSite this way, so set OSSITE_PASSWORD first. It needs at least ${MIN_PASSWORD} characters.`);
 }
 
-let site;
+// Before 0.11 there was one site, in this folder. It stays there, and is listed with the others.
+const first = resolve(process.argv[2] || env("OSSITE_SITE") || "site");
+const sites = new Sites({ folder: env("OSSITE_SITES") || "sites", first });
 try {
-  site = new Site(resolve(process.argv[2] || env("OSSITE_SITE") || "site"));
+  if (process.argv[2]) new Site(first); // Someone asked for this one, so it's made if it isn't there.
 } catch (error) {
   if (error instanceof SiteError) stop(error.message);
   throw error;
 }
 
 const app = createApp({
-  site, hosts, password, data,
+  sites, hosts, password, data,
   cloudflare: { accountId: env("CLOUDFLARE_ACCOUNT_ID"), token: env("CLOUDFLARE_API_TOKEN") },
   install: { docker: env("OSSITE_DOCKER") === "1", folder: env("OSSITE_FOLDER") },
 });
@@ -45,6 +48,6 @@ app.on("error", (error) => {
   throw error;
 });
 app.listen(port, bind, () => {
-  console.log(`OSSite is open at http://localhost:${port}\nYour site is in ${site.root}\nPress Ctrl+C to stop.`);
+  console.log(`OSSite is open at http://localhost:${port}\nYour sites are in ${sites.folder}\nPress Ctrl+C to stop.`);
 });
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => process.exit(0));

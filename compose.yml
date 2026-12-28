@@ -1,5 +1,5 @@
 # OSSite in Docker. Start it with:
-#   mkdir -p site data && docker compose up -d --build
+#   mkdir -p site sites data && docker compose up -d --build
 # Then open http://localhost:4400. It keeps running, also after a reboot, until you run:
 #   docker compose stop
 name: ossite
@@ -7,13 +7,15 @@ name: ossite
 services:
   editor:
     build: .
-    # The owner of the files in ./site and ./data. If "id -u" doesn't say 1000, put OSSITE_USER=1001:1001
+    # The owner of the files in ./sites, ./site and ./data. If "id -u" doesn't say 1000, put OSSITE_USER=1001:1001
     # with your own numbers in .env.
     user: "${OSSITE_USER:-1000:1000}"
     ports:
       # Only this machine can reach it. See "Open it from another machine" in the readme.
       - "${OSSITE_LISTEN:-127.0.0.1}:4400:4400"
     volumes:
+      - ./sites:/sites
+      # The site from before version 0.11, when there could only be one. It's listed with the others.
       - ./site:/site
       # Your Cloudflare token, once you connect it in the editor.
       - ./data:/data

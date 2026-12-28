@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createSign, generateKeyPairSync } from "node:crypto";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { createServer } from "node:http";
 import { assetKey } from "../src/publish.js";
 import { createApp } from "../src/server.js";
+import { Sites } from "../src/sites.js";
 import { Site } from "../src/store.js";
 
 const listen = (server) => new Promise((done) => server.listen(0, "127.0.0.1", () => done(server.address().port)));
@@ -23,14 +24,16 @@ function dataFolder(t) {
 }
 
 async function start(t, options = {}) {
-  const folder = mkdtempSync(join(tmpdir(), "ossite-"));
+  const all = mkdtempSync(join(tmpdir(), "ossite-"));
+  const folder = join(all, "one", "site");
   const site = new Site(folder);
-  const app = createApp({ site, ...options });
+  const sites = new Sites({ folder: join(all, "sites"), first: folder });
+  const app = createApp({ sites, ...options });
   const port = await listen(app);
   t.after(() => {
     app.close();
     app.closeAllConnections();
-    rmSync(folder, { recursive: true, force: true });
+    rmSync(all, { recursive: true, force: true });
   });
   // fetch() doesn't let a test choose the Host header, and it tidies up addresses.
   const ask = (path, { method = "GET", headers = {}, body } = {}) =>
@@ -46,8 +49,9 @@ async function start(t, options = {}) {
     });
   const auth = options.password ? { cookie: cookieOf(await signIn(ask, options.password)) } : {};
   const token = /ossite-page" content="([0-9a-f]{64})"/.exec((await ask("/", { headers: auth })).text)[1];
-  const api = (method, path, body) => ask(`/api/${path}`, { method, body, headers: { "x-ossite-page": token, "content-type": "application/json", ...auth } });
-  return { folder, site, port, ask, api, token, auth };
+  const shared = (method, path, body) => ask(`/api/${path}`, { method, body, headers: { "x-ossite-page": token, "content-type": "application/json", ...auth } });
+  const api = (method, path, body) => shared(method, `sites/site/${path}`, body);
+  return { all, folder, site, sites, port, ask, api, shared, token, auth };
 }
 
 test("the editor can list, add, rename and delete pages", async (t) => {
@@ -63,19 +67,19 @@ test("the editor can list, add, rename and delete pages", async (t) => {
 test("other websites can't use the editor", async (t) => {
   const { ask, token, port } = await start(t);
   const json = { "content-type": "application/json", "x-ossite-page": token };
-  assert.equal((await ask("/api/site")).status, 403, "no token");
-  assert.equal((await ask("/api/site", { headers: { "x-ossite-page": "0".repeat(64) } })).status, 403, "wrong token");
-  assert.equal((await ask("/api/site", { headers: json })).status, 200);
-  assert.equal((await ask("/api/site", { headers: { ...json, origin: `http://localhost:${port}` } })).status, 200);
-  for (const origin of ["https://example.com", "null", `http://localhost:${port + 1}`]) assert.equal((await ask("/api/site", { headers: { ...json, origin } })).status, 403, origin);
-  for (const place of ["cross-site", "same-site", "none"]) assert.equal((await ask("/api/site", { headers: { ...json, "sec-fetch-site": place } })).status, 403, place);
-  assert.equal((await ask("/", { headers: { "sec-fetch-dest": "iframe" } })).status, 403);
+  assert.equal((await ask("/api/sites/site/site")).status, 403, "no token");
+  assert.equal((await ask("/api/sites/site/site", { headers: { "x-ossite-page": "0".repeat(64) } })).status, 403, "wrong token");
+  assert.equal((await ask("/api/sites/site/site", { headers: json })).status, 200);
+  assert.equal((await ask("/api/sites/site/site", { headers: { ...json, origin: `http://localhost:${port}` } })).status, 200);
+  for (const origin of ["https://example.com", "null", `http://localhost:${port + 1}`]) assert.equal((await ask("/api/sites/site/site", { headers: { ...json, origin } })).status, 403, origin);
+  for (const place of ["cross-site", "same-site", "none"]) assert.equal((await ask("/api/sites/site/site", { headers: { ...json, "sec-fetch-site": place } })).status, 403, place);
+  assert.equal((await ask("/sites/site/", { headers: { "sec-fetch-dest": "iframe" } })).status, 403);
 });
 
 test("a website's name that points at this machine is refused", async (t) => {
   const { ask, token } = await start(t);
   for (const host of ["evil.example", "localhost.evil.example", "127.0.0.1.evil.example", "192.168.1.20:4400", " ", "@localhost:x"]) {
-    for (const path of ["/", "/api/site", "/editor/editor.js"]) {
+    for (const path of ["/", "/api/sites/site/site", "/editor/editor.js"]) {
       const answer = await ask(path, { headers: { host, "x-ossite-page": token } });
       assert.ok(answer.status === 403 || answer.status === 400, `${host} ${path} gave ${answer.status}`);
       assert.doesNotMatch(answer.text, new RegExp(token));
@@ -88,11 +92,11 @@ test("with a password, only the sign-in page and a preview's secret address open
   const { previewBase } = (await api("GET", "site")).json();
   const home = await ask("/");
   assert.deepEqual([home.status, home.headers.location], [303, "/sign-in"]);
-  assert.equal((await ask("/api/site", { headers: { "x-ossite-page": token } })).json().code, "signed_out");
-  for (const path of ["/editor/editor.js", "/assets/a.png", "/preview/guess/about.html"]) assert.equal((await ask(path)).status, 401, path);
+  assert.equal((await ask("/api/sites/site/site", { headers: { "x-ossite-page": token } })).json().code, "signed_out");
+  for (const path of ["/editor/editor.js", "/sites/site/assets/a.png", "/preview/guess/about.html"]) assert.equal((await ask(path)).status, 401, path);
   assert.equal((await ask(`${previewBase}about.html`, { headers: { host: "edit.example.com" } })).status, 200);
   assert.match((await ask("/sign-in")).text, /<form method="post"/);
-  assert.equal((await ask("/api/site", { headers: { "x-ossite-page": token, cookie: "ossite_session=eyJ.abc" } })).status, 401, "a made-up session");
+  assert.equal((await ask("/api/sites/site/site", { headers: { "x-ossite-page": token, cookie: "ossite_session=eyJ.abc" } })).status, 401, "a made-up session");
   assert.equal((await signIn(ask, "correct horse battery", { "sec-fetch-site": "cross-site" })).status, 403);
   for (let i = 0; i < 9; i++) assert.equal((await signIn(ask, "wrong")).status, 401);
   assert.equal((await signIn(ask, "correct horse battery")).status, 429, "guessing is slowed down");
@@ -101,7 +105,7 @@ test("with a password, only the sign-in page and a preview's secret address open
 test("paths can't reach files outside the site", async (t) => {
   const { ask, api } = await start(t);
   const { previewBase } = (await api("GET", "site")).json();
-  for (const path of ["/assets/../site.json", "/assets/..%2fsite.json", "/assets/..%5csite.json", "/editor/../../package.json", "/assets/%00.png", "/assets/%", `${previewBase}../../site.json`, `${previewBase}..%2fsite.json`, "/site.json", "/.env"]) {
+  for (const path of ["/sites/site/assets/../site.json", "/sites/site/assets/..%2fsite.json", "/sites/site/assets/..%5csite.json", "/editor/../../package.json", "/sites/site/assets/%00.png", "/sites/site/assets/%", `${previewBase}../../site.json`, `${previewBase}..%2fsite.json`, "/site.json", "/.env"]) {
     const answer = await ask(path);
     assert.ok([400, 404].includes(answer.status), `${path} gave ${answer.status}`);
   }
@@ -116,7 +120,7 @@ test("a preview and an uploaded file are closed off from the editor", async (t) 
   assert.match(preview.text, /Say what you do here/);
   assert.match(preview.headers["content-security-policy"], /^sandbox (?!.*allow-same-origin)/);
   await api("POST", "assets/a.svg", "<svg xmlns='http://www.w3.org/2000/svg'><script>1</script></svg>");
-  const svg = await ask("/assets/a.svg");
+  const svg = await ask("/sites/site/assets/a.svg");
   assert.equal(svg.headers["content-type"], "image/svg+xml");
   assert.match(svg.headers["content-security-policy"], /default-src 'none'.*sandbox/);
   assert.match((await ask("/")).headers["content-security-policy"], /script-src 'self';/);
@@ -302,19 +306,19 @@ test("connecting Cloudflare checks the token and keeps it out of the site", asyn
   const data = dataFolder(t);
   const app = await start(t, { data, cloudflare: { api: address, pause } });
   assert.equal((await app.api("GET", "site")).json().publishing.ready, false);
-  assert.equal((await app.api("POST", "cloudflare", { token: "short" })).status, 400);
-  assert.equal((await app.api("POST", "cloudflare", { token })).status, 400, "this one is too short to be real");
+  assert.equal((await app.shared("POST", "cloudflare", { token: "short" })).status, 400);
+  assert.equal((await app.shared("POST", "cloudflare", { token })).status, 400, "this one is too short to be real");
   const long = "a-token-that-is-long-enough-1";
   cf.accept(long);
-  assert.equal((await app.api("POST", "cloudflare", { token: long })).json().code, "need_account", "this one can't list its accounts");
-  const answer = await app.api("POST", "cloudflare", { token: long, account: `https://dash.cloudflare.com/${accountId}/home` });
+  assert.equal((await app.shared("POST", "cloudflare", { token: long })).json().code, "need_account", "this one can't list its accounts");
+  const answer = await app.shared("POST", "cloudflare", { token: long, account: `https://dash.cloudflare.com/${accountId}/home` });
   assert.equal(answer.json().publishing.ready, true);
   assert.doesNotMatch(answer.text, new RegExp(`${long}|${accountId}`));
   assert.equal(statSync(join(data, "cloudflare.json")).mode & 0o777, 0o600);
   await named(app);
   assert.equal((await publish(app)).json().url, "https://my-site.pages.dev");
   assert.ok(!readdirSync(app.folder, { recursive: true, withFileTypes: true }).some((file) => file.isFile() && readFileSync(join(file.parentPath, file.name), "utf8").includes(long)));
-  assert.equal((await app.api("DELETE", "cloudflare")).json().publishing.ready, false);
+  assert.equal((await app.shared("DELETE", "cloudflare")).json().publishing.ready, false);
   assert.equal((await publish(app)).json().code, "not_set_up");
 });
 
@@ -353,8 +357,8 @@ test("Google and Discord only let in the people on the list", async (t) => {
   const app = await start(t, { password: "correct horse battery", data: dataFolder(t), endpoints });
   const host = { host: "edit.example.com" };
   const google = { on: true, id: "id", secret: "the-secret" };
-  assert.equal((await app.api("PUT", "sign-in", on({ google, allow: "" }))).status, 400, "a list is needed");
-  const saved = await app.api("PUT", "sign-in", on({ google, discord: google }));
+  assert.equal((await app.shared("PUT", "sign-in", on({ google, allow: "" }))).status, 400, "a list is needed");
+  const saved = await app.shared("PUT", "sign-in", on({ google, discord: google }));
   assert.equal(saved.status, 200);
   assert.doesNotMatch(saved.text, /the-secret/);
 
@@ -378,7 +382,7 @@ test("Google and Discord only let in the people on the list", async (t) => {
   assert.equal((await enter("google")).to, "/sign-in?problem=not_allowed", "an unverified address proves nothing");
   assert.equal((await app.ask("/sign-in/google")).headers.location, "https://edit.example.com/sign-in/google", "it starts on the address it ends on");
 
-  await app.api("PUT", "sign-in", on({ google, allow: "new@example.com" }));
+  await app.shared("PUT", "sign-in", on({ google, allow: "new@example.com" }));
   assert.equal((await app.ask("/", { headers: { cookie } })).status, 303, "taken off the list, so signed out");
 });
 
@@ -386,7 +390,7 @@ test("Cloudflare Access is only believed with a good signature", async (t) => {
   const { note, other, endpoints } = await outside(t);
   const app = await start(t, { password: "correct horse battery", data: dataFolder(t), endpoints });
   const access = { on: true, team, aud };
-  assert.equal((await app.api("PUT", "sign-in", on({ access }))).status, 200);
+  assert.equal((await app.shared("PUT", "sign-in", on({ access }))).status, 200);
   const open = async (value) => (await app.ask("/", { headers: { "cf-access-jwt-assertion": value } })).status;
   assert.equal(await open(note()), 200);
   const unsigned = `${Buffer.from('{"alg":"none"}').toString("base64url")}.${note().split(".")[1]}.`;
@@ -400,8 +404,8 @@ test("nobody can lock themselves out", async (t) => {
   const app = await start(t, { password: "correct horse battery", data, endpoints });
   const access = { on: true, team, aud };
   const without = { ...mine, access, password: { on: false } };
-  assert.equal((await app.api("PUT", "sign-in", without)).json().code, "lockout");
-  assert.equal((await app.api("PUT", "sign-in", { ...mine, password: { on: false } })).status, 400, "no way in at all");
+  assert.equal((await app.shared("PUT", "sign-in", without)).json().code, "lockout");
+  assert.equal((await app.shared("PUT", "sign-in", { ...mine, password: { on: false } })).status, 400, "no way in at all");
   const through = { ...app.auth, "x-ossite-page": app.token, "content-type": "application/json", "cf-access-jwt-assertion": note() };
   assert.equal((await app.ask("/api/sign-in", { method: "PUT", body: without, headers: through })).status, 200, "Cloudflare lets them in on this very request");
   assert.equal((await app.ask("/", { headers: app.auth })).status, 303, "the password no longer counts");
@@ -411,12 +415,12 @@ test("nobody can lock themselves out", async (t) => {
 
 test("a new password signs out the others, and switching sign-in off keeps other names out", async (t) => {
   const app = await start(t, { password: "correct horse battery", data: dataFolder(t) });
-  assert.equal((await app.api("PUT", "sign-in", { password: { on: true, value: "too short" } })).status, 400);
-  const changed = await app.api("PUT", "sign-in", { password: { on: true, value: "a brand new password" } });
+  assert.equal((await app.shared("PUT", "sign-in", { password: { on: true, value: "too short" } })).status, 400);
+  const changed = await app.shared("PUT", "sign-in", { password: { on: true, value: "a brand new password" } });
   assert.equal(changed.status, 200);
   assert.equal((await app.api("GET", "site")).status, 401, "the old session");
   const headers = { cookie: cookieOf(changed), "x-ossite-page": app.token, "content-type": "application/json" };
-  assert.equal((await app.ask("/api/site", { headers })).status, 200, "whoever changed it stays in");
+  assert.equal((await app.ask("/api/sites/site/site", { headers })).status, 200, "whoever changed it stays in");
   assert.equal((await signIn(app.ask, "correct horse battery")).status, 401);
   assert.equal((await app.ask("/api/sign-in", { method: "PUT", headers, body: { open: true } })).status, 200);
   assert.equal((await app.ask("/")).status, 200);
@@ -437,11 +441,116 @@ test("projects come from GitHub, without forks and private ones", async (t) => {
   });
   const port = await listen(github);
   t.after(() => github.close());
-  const { api } = await start(t, { endpoints: { github: `http://127.0.0.1:${port}` } });
-  const { projects } = (await api("POST", "github", { name: "https://github.com/me/Lamp" })).json();
+  const { shared } = await start(t, { endpoints: { github: `http://127.0.0.1:${port}` } });
+  const { projects } = (await shared("POST", "github", { name: "https://github.com/me/Lamp" })).json();
   assert.match(asked, /^\/users\/me\/repos\?/);
   assert.deepEqual(projects, [{ name: "Lamp", text: "Lights up.", link: "", code: "https://github.com/me/Lamp", picture: "", tags: ["C", "light"], status: "" }]);
-  assert.equal((await api("POST", "github", { name: "../../orgs" })).status, 400);
+  assert.equal((await shared("POST", "github", { name: "../../orgs" })).status, 400);
   status = 404;
-  assert.equal((await api("POST", "github", { name: "nobody" })).status, 404);
+  assert.equal((await shared("POST", "github", { name: "nobody" })).status, 404);
+});
+
+// Several sites
+
+test("each site has its own pages, and the one from before is still there", async (t) => {
+  const { api, shared, ask, folder, all } = await start(t);
+  const { id } = (await shared("POST", "sites", { name: "Grandma's <Quilts>", group: "Grandma" })).json();
+  assert.equal(id, "grandma-s-quilts");
+  assert.equal((await shared("POST", "sites", { name: " " })).status, 400);
+  const theirs = (method, path, body) => shared(method, `sites/${id}/${path}`, body);
+  assert.match((await theirs("GET", "pages/index")).json().header, /Grandma's &lt;Quilts&gt;/);
+  await theirs("POST", "pages", { title: "Prices", slug: "prices", menu: true });
+  assert.deepEqual((await theirs("GET", "site")).json().pages.map((page) => page.slug), ["index", "about", "prices"]);
+  assert.deepEqual((await api("GET", "site")).json().pages.map((page) => page.slug), ["index", "about"]);
+  const home = (await shared("GET", "home")).json();
+  assert.deepEqual(home.sites.map((site) => [site.id, site.group]).sort(), [[id, "Grandma"], ["site", ""]]);
+  assert.ok(!JSON.stringify(home).includes(folder), "folders stay on the server");
+  assert.equal((await ask(`/sites/${id}/look/prices.html`)).status, 200);
+  assert.equal((await ask("/sites/site/look/prices.html")).status, 404);
+  assert.deepEqual([(await ask(`/sites/${id}`)).headers.location, (await ask("/sites/nothing/")).headers.location], [`/sites/${id}/`, "/"]);
+  assert.ok(readdirSync(join(all, "sites", id)).includes("site.json"));
+});
+
+test("the picture of a site runs no scripts, and other websites can't show it", async (t) => {
+  const { ask } = await start(t);
+  const policy = (await ask("/sites/site/look/")).headers["content-security-policy"];
+  assert.match(policy, /^sandbox allow-same-origin;/);
+  assert.match(policy, /script-src 'none'/);
+  assert.match(policy, /frame-ancestors 'self'/);
+});
+
+test("sign-in covers every site", async (t) => {
+  const { ask, token } = await start(t, { password: "correct horse battery" });
+  assert.equal((await ask("/sites/site/")).headers.location, "/sign-in");
+  assert.equal((await ask("/sites/site/look/")).status, 401);
+  for (const path of ["home", "sites/site/pages/index"]) assert.equal((await ask(`/api/${path}`, { headers: { "x-ossite-page": token } })).status, 401, path);
+  assert.equal((await ask("/brands/a/logo.png")).status, 401);
+});
+
+test("names can't lead out of the folder with sites", async (t) => {
+  const { shared, ask } = await start(t);
+  for (const id of ["..%2fone%2fsite", "..", ".deleted", ".brands", "%00", "constructor"]) {
+    assert.ok([400, 404].includes((await shared("GET", `sites/${id}/site`)).status), id);
+    assert.ok([400, 404].includes((await shared("DELETE", `sites/${id}`)).status), id);
+    assert.ok([400, 404].includes((await shared("DELETE", `deleted/${id}`)).status), id);
+  }
+  for (const path of ["/sites/..%2fone%2fsite/look/", "/sites/site/look/..%2f..%2fsite.json", "/brands/..%2f/site.json", "/brands/x/brand.json"]) assert.ok([303, 400, 404].includes((await ask(path)).status), path);
+});
+
+test("a deleted site can be put back, or deleted for good", async (t) => {
+  const { shared, all, folder } = await start(t);
+  const ids = (list) => list.map((site) => site.id);
+  let home = (await shared("DELETE", "sites/site")).json();
+  assert.deepEqual([ids(home.sites), ids(home.deleted)], [[], ["site"]]);
+  assert.ok(!existsSync(join(folder, "site.json")));
+  const { id: other } = (await shared("POST", "sites", { name: "Site" })).json();
+  home = (await shared("POST", "deleted/site")).json();
+  assert.equal(home.id, "site-2", "another one has its name now");
+  assert.deepEqual([ids(home.sites).sort(), home.deleted], [[other, "site-2"].sort(), []]);
+  await shared("DELETE", "sites/site-2");
+  assert.deepEqual((await shared("DELETE", "deleted/site-2")).json().deleted, []);
+  assert.deepEqual(readdirSync(join(all, "sites", ".deleted")), []);
+});
+
+test("a copy starts without the first one's website and history", async (t) => {
+  const cf = await cloudflare(t);
+  const app = await start(t, cf.options);
+  await named(app);
+  await publish(app);
+  const { id, sites } = (await app.shared("POST", "copies/site")).json();
+  assert.equal(id, "my-site-copy");
+  const copy = sites.find((site) => site.id === id);
+  assert.deepEqual([copy.published, copy.project, copy.url], [false, "", ""]);
+  const first = sites.find((site) => site.id === "site");
+  assert.deepEqual([first.published, first.url, first.offline], [true, "https://my-site.pages.dev", false]);
+  const taken = await app.shared("PUT", `sites/${id}/settings`, { project: "my-site" });
+  assert.deepEqual([taken.status, taken.json().code], [409, "project_taken"]);
+  await app.shared("PATCH", `sites/${id}`, { name: "Second" });
+  assert.match((await app.shared("GET", `sites/${id}/pages/index`)).json().header, />Second</);
+});
+
+test("one broken site doesn't hide the others", async (t) => {
+  const { shared, all } = await start(t);
+  mkdirSync(join(all, "sites", "broken"), { recursive: true });
+  writeFileSync(join(all, "sites", "broken", "site.json"), "{");
+  const { sites } = (await shared("GET", "home")).json();
+  assert.match(sites.find((site) => site.id === "broken").problem, /site\.json/);
+  assert.equal(sites.find((site) => site.id === "site").problem, undefined);
+});
+
+test("a brand takes its logo from one site to another", async (t) => {
+  const { api, shared, ask } = await start(t);
+  const look = { colors: { background: "#ffffff", text: "#111111", button: "#aa3377", link: "#117733", second: "#12a594" }, font: "system-ui, sans-serif", headings: "", textSize: "18px", width: "1080px", corners: "8px", icon: "" };
+  await api("POST", "assets/logo.png", "picture");
+  const kept = (await api("POST", "brands", { ...look, name: "Grandma", logo: "logo.png" })).json();
+  assert.equal(kept.id, "grandma");
+  const { id } = (await shared("POST", "sites", { name: "Second" })).json();
+  await shared("POST", `sites/${id}/assets/logo.png`, "another picture");
+  assert.equal((await shared("POST", `sites/${id}/brands/grandma`)).json().logo, "logo-2.png", "its own logo.png stays");
+  assert.equal((await ask(`/sites/${id}/assets/logo-2.png`)).text, "picture");
+  assert.equal((await ask("/brands/grandma/logo.png")).text, "picture");
+  assert.equal((await ask("/brands/grandma/brand.json")).status, 404);
+  assert.equal((await api("POST", "brands", { ...look, name: "grandma", logo: "" })).json().brands.length, 1, "the same name is replaced");
+  for (const wrong of [{ name: "" }, { font: "x;}</style>" }, { textSize: "18px;color:red" }, { colors: {} }, { logo: "../site.json" }]) assert.equal((await api("POST", "brands", { ...look, name: "Wrong", logo: "", ...wrong })).status, 400, JSON.stringify(wrong));
+  assert.deepEqual((await shared("DELETE", "brands/grandma")).json().brands, []);
 });

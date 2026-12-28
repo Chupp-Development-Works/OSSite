@@ -3,6 +3,15 @@
 Copies of OSSite read this file to see if there's a newer version. Add each version at the top, with
 the same number as in `package.json`.
 
+## 0.11.0
+
+- Work on as many sites as you like. OSSite now opens with a list of them, and your current site is in it
+- Put sites in groups, such as one for each person you make them for
+- Copy a site, or delete one. Deleted sites can be put back until you delete them for good
+- Brands: save a site's logo, colors, fonts and sizes under **Branding**, and use them on your other sites
+- Each site has an address of its own in the editor, so you can have several open at once
+- On a server, run `bash install/docker.sh` for this update, as it makes a folder for the new sites
+
 ## 0.10.0
 
 - Go back to an earlier version of your website with one click, under **Publish**

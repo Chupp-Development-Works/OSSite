@@ -76,7 +76,7 @@ test("the command fits how OSSite was installed", () => {
   const how = (install) => new Updates({ version: "1.0.0", install }).how().commands;
   assert.match(how({}), /npm start/);
   assert.equal(how({ docker: true, folder: "/root/OSSite" }), "cd /root/OSSite && git pull && bash install/docker.sh");
-  for (const folder of ["", "/a b", "/x;reboot", "/$(id)"]) assert.equal(how({ docker: true, folder }), "git pull\ndocker compose up -d --build");
+  for (const folder of ["", "/a b", "/x;reboot", "/$(id)"]) assert.equal(how({ docker: true, folder }), "git pull && mkdir -p sites\ndocker compose up -d --build");
   const fork = new Updates({ version: "1.0.0", repository: "git+https://github.com/me/my-site.git" });
   assert.equal(fork.source, "https://raw.githubusercontent.com/me/my-site/HEAD/CHANGELOG.md");
 });

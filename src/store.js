@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fromBoxes, toBoxes } from "./code.js";
@@ -26,6 +26,7 @@ const ASSET = /^[a-z0-9][a-z0-9_-]{0,80}\.([a-z0-9]{2,5})$/;
 const RESERVED = /^(?:con|prn|aux|nul|com\d|lpt\d)$/;
 const PROJECT = /^[a-z0-9](?:[a-z0-9-]{0,56}[a-z0-9])?$/;
 
+export const isAssetName = (name) => typeof name === "string" && Boolean(ASSET_TYPES[ASSET.exec(name)?.[1]]);
 export const isSlug = (slug) => typeof slug === "string" && SLUG.test(slug) && !RESERVED.test(slug);
 
 function checkSlug(slug) {
@@ -39,7 +40,7 @@ function text(value, name, max) {
   return value;
 }
 
-function line(value, name, max) {
+export function line(value, name, max) {
   const clean = text(value, name, max).replace(/\s+/g, " ").trim();
   return clean;
 }
@@ -339,6 +340,12 @@ export class Site {
     if (info.icon === name) used.push("the tab icon");
     if (used.length) throw new SiteError(`${name} is still used in ${used.join(", ")}. Take it out there first.`, 409, "in_use");
     rmSync(path);
+  }
+
+  /** When one of its own files last changed. */
+  edited() {
+    const files = [["site.json"], ["styles.css"], ["custom.css"], ["head.html"], ...["pages", "blocks"].flatMap((folder) => (existsSync(this.path(folder)) ? readdirSync(this.path(folder)).map((name) => [folder, name]) : []))];
+    return Math.max(...files.map((parts) => statSync(join(this.root, ...parts), { throwIfNoEntry: false })?.mtimeMs ?? 0));
   }
 
   // Things about this copy only. Git ignores them, so a fork starts without them.

@@ -53,7 +53,7 @@ export class Updates {
     if (!docker) return { folder: false, stop: true, commands: "git pull\nnpm start" };
     // install/docker.sh passes on where it is. A name that needs quotes is left to people.
     if (/^\/[\w./-]+$/.test(folder)) return { folder: true, commands: `cd ${folder} && git pull && bash install/docker.sh` };
-    return { folder: false, commands: "git pull\ndocker compose up -d --build" };
+    return { folder: false, commands: "git pull && mkdir -p sites\ndocker compose up -d --build" };
   }
 
   /** Once a day at most, unless someone asks for it. After a problem, it waits an hour. */

@@ -4,7 +4,7 @@
 
 An open source website builder that runs on your own computer. Drag blocks onto a page, edit the header once for the whole site, and publish it to Cloudflare Pages or any other web host.
 
-Your site is a plain folder of files. You can read it, change it by hand, keep it in Git, and fork someone else's. OSSite works without an internet connection until you publish.
+Make as many sites as you like. Each one is a plain folder of files. You can read it, change it by hand, keep it in Git, and fork someone else's. OSSite works without an internet connection until you publish.
 
 ![The editor, with the list of pages, the page being edited and the blocks to add](docs/editor.png)
 
@@ -12,6 +12,7 @@ Your site is a plain folder of files. You can read it, change it by hand, keep i
 
 - [What it does](#what-it-does)
 - [Install](#install): [on your computer](#on-your-computer), [with Docker](#with-docker), [on a server](#on-a-server), [first steps](#first-steps)
+- [Your sites](#your-sites): [brands](#brands)
 - [Edit your site](#edit-your-site): [build a page](#build-a-page), [branding](#branding), [pages](#pages), [menu](#menu), [header and footer](#header-and-footer), [styles](#styles), [images](#images), [your own code](#your-own-code)
 - [Your site's folder](#your-sites-folder)
 - [Export it](#export-it)
@@ -26,6 +27,7 @@ Your site is a plain folder of files. You can read it, change it by hand, keep i
 
 ## What it does
 
+- Holds as many sites as you like, in groups, with brands they can share
 - Gives you layouts and elements to build your own pages from, and finished sections if you want them
 - Lists your projects, typed in by hand or brought in from GitHub
 - Lets you put things anywhere on the page, and they snap to a grid of 12 steps
@@ -65,7 +67,7 @@ You need [Node.js](https://nodejs.org) 22.9 or newer, which comes with `npm`. Th
 
 3. Open <http://localhost:4400>.
 
-OSSite makes a small site to start from, in the folder `site`. To keep your site somewhere else, or to work on another one, give it a folder:
+Select **New site** to begin. Your sites are in the folder `sites`, one folder each. To also work on a site that's somewhere else, give OSSite its folder:
 
 ```sh
 npm start -- ../my-other-site
@@ -78,11 +80,11 @@ Press Ctrl+C in the terminal to stop it.
 ```sh
 git clone https://github.com/Chupp-Development-Works/OSSite
 cd OSSite
-mkdir -p site data
+mkdir -p site sites data
 docker compose up -d --build
 ```
 
-Then open <http://localhost:4400>. Your site is in the folder `site`. It keeps running, also after a reboot, until you run `docker compose stop`.
+Then open <http://localhost:4400>. Your sites are in the folder `sites`. It keeps running, also after a reboot, until you run `docker compose stop`.
 
 ### On a server
 
@@ -98,11 +100,28 @@ It makes a password, prints the address to open, and starts by itself with the s
 
 ### First steps
 
-1. **Make it yours.** **Branding** has your site's name, logo, favicon, colors and fonts.
-2. **Change the text.** Double-click any text on the page. When you paste, only the words come along.
-3. **Add something.** On the **Add** tab, click a layout such as **Two columns**, and then what goes in it.
-4. **Add a page.** Select **Add** next to **Pages**. It goes in the menu too, if you leave that on.
-5. **Look at it.** **Preview** opens your site in a new tab, the way visitors see it.
+1. **Make a site.** Select **New site** and give it a name.
+2. **Make it yours.** **Branding** has your site's name, logo, favicon, colors and fonts.
+3. **Change the text.** Double-click any text on the page. When you paste, only the words come along.
+4. **Add something.** On the **Add** tab, click a layout such as **Two columns**, and then what goes in it.
+5. **Add a page.** Select **Add** next to **Pages**. It goes in the menu too, if you leave that on.
+6. **Look at it.** **Preview** opens your site in a new tab, the way visitors see it.
+
+## Your sites
+
+OSSite opens with all your sites. Select one to work on it, and **All sites** at the top left to come back. The dots under a site have the rest:
+
+- **Settings** has its name and its group. A group is for sites that belong together, such as all of Grandma's. Each group gets its own place in the sidebar.
+- **Make a copy** makes a new site from it. The copy isn't published, and has no web address yet.
+- **Delete** moves it to **Deleted** in the sidebar. You can put it back from there, or delete it for good. If it's published, the website stays on the internet until you [take it offline](#publish-to-cloudflare-pages).
+
+All sites use the same Cloudflare account and the same sign-in, so everyone who can sign in can edit all of them.
+
+### Brands
+
+A brand is a logo and favicon with their colors, fonts and sizes. To make one, open a site, go to **Branding** and select **Save as a brand**. To use it on another site, choose it at the top of **Branding** there and select **Save**. You can also choose one when you make a new site.
+
+Each site gets a copy of the brand. If you change the brand later, choose it again on the sites that should change too. To change a brand, save it again under the same name.
 
 ## Edit your site
 
@@ -115,7 +134,7 @@ It makes a password, prints the address to open, and starts by itself with the s
 
 Changes are saved within a second. The top bar says **Saved** when they are.
 
-**Undo** has one memory for the whole site, with the last 200 changes. If the last one was on another page, **Undo** opens that page and takes it back there. It starts over when you load OSSite again.
+**Undo** has one memory for the whole site, with the last 200 changes. If the last one was on another page, **Undo** opens that page and takes it back there. Each site has its own, and it starts over when you load the site again.
 
 ### Build a page
 
@@ -222,6 +241,8 @@ Code never runs in the editor, so a script can't break it or touch your files. I
 
 ## Your site's folder
 
+Each site is a folder in `sites`. The one you had before version 0.11 stays in `site`.
+
 | File | What it is |
 | --- | --- |
 | `site.json` | The site's name, tab icon, colors, language and list of pages |
@@ -237,7 +258,7 @@ You can edit any of these by hand. If a page is open in the editor at the same t
 
 To keep your site in Git, run `git init` in this folder. `export/` and OSSite's own notes in `.ossite/` are left out for you.
 
-To use a site someone shared, clone it and start OSSite with its folder. Only publish it after you've looked through it, since its scripts run for your visitors.
+To use a site someone shared, clone it into `sites`. It's in the list right away. Only publish it after you've looked through it, since its scripts run for your visitors.
 
 ## Export it
 
@@ -309,7 +330,7 @@ OSSite checks Cloudflare's signature on every request, so someone on your networ
 
 ### No sign-in
 
-**Nobody has to sign in** switches it all off. Anyone who can open the address can then change your site and publish it, so only use it where something else keeps people out.
+**Nobody has to sign in** switches it all off. Anyone who can open the address can then change your sites and publish them, so only use it where something else keeps people out.
 
 ### Locked out
 
@@ -319,14 +340,14 @@ Delete `data/sign-in.json` and start OSSite again. The password in `.env` works 
 
 When there's a new version, the sidebar says so. Select it to see what's new and the command to run. To look right away, select your account at the bottom left, then **Check for updates**.
 
-OSSite asks GitHub for [the list of versions](CHANGELOG.md) once a day at most, while the editor is open. It sends nothing about you or your site, though GitHub sees the internet address it comes from, as with any website. Turn off **Check once a day** in the same place if you don't want that. It never updates by itself.
+OSSite asks GitHub for [the list of versions](CHANGELOG.md) once a day at most, while the editor is open. It sends nothing about you or your sites, though GitHub sees the internet address it comes from, as with any website. Turn off **Check once a day** in the same place if you don't want that. It never updates by itself.
 
 ```sh
 git pull
 npm start
 ```
 
-With Docker, run `git pull`, then `docker compose up -d --build`. On a server, run `git pull`, then `bash install/docker.sh`. Your site isn't changed.
+With Docker, run `git pull`, `mkdir -p sites`, then `docker compose up -d --build`. On a server, run `git pull`, then `bash install/docker.sh`. Your sites aren't changed.
 
 ## Troubleshooting
 
@@ -339,10 +360,11 @@ With Docker, run `git pull`, then `docker compose up -d --build`. On a server, r
 | `bad option: --env-file-if-exists` | Your Node.js is too old. Install 22.9 or newer. |
 | "has files in it, but no site.json" | OSSite only opens an empty folder or one it made. Choose another folder. |
 | "OSSite doesn't answer to this address" | This is only checked when nobody has to sign in. Put the address you typed in `OSSITE_HOSTS` in `.env`, without the port. |
+| "OSSite can't write to the folder" | See the row about Docker and `permission denied`. |
 | "This page was changed somewhere else" | It's open in two tabs, or its files were changed by hand. Select **Load it again**. |
 | "Cloudflare refused the token" | Under **Publish**, select **Disconnect** and connect it again. |
 | "is built from a Git repository" | Cloudflare doesn't take files for a project like that. Choose another project name. |
-| Docker says `permission denied` | The container can't write to `site` or `data`. On a server, run `bash install/docker.sh`. Otherwise run `id -u` and `id -g`, and put `OSSITE_USER=1001:1001` in `.env` with your own numbers. |
+| Docker says `permission denied` | The container can't write to `site`, `sites` or `data`. On a server, run `bash install/docker.sh`. Otherwise run `id -u` and `id -g`, and put `OSSITE_USER=1001:1001` in `.env` with your own numbers. |
 | A custom font or script doesn't show in the editor | Scripts only run in the preview. Load fonts from `custom.css`. |
 
 ## Work on it locally
@@ -359,7 +381,8 @@ There are no packages to install. OSSite is plain JavaScript on Node.js, and [Gr
 | --- | --- |
 | `src/index.js` | Reads the settings and starts the server |
 | `src/server.js` | Serves the editor, and keeps other websites out |
-| `src/store.js` | Reads and writes the site's folder |
+| `src/sites.js` | The list of sites, deleted ones, and brands |
+| `src/store.js` | Reads and writes one site's folder |
 | `src/links.js` | Finds and renames links between pages |
 | `src/build.js` | Puts the finished site together |
 | `src/menu.js` | Opens and closes the menu on the finished site |
@@ -367,8 +390,8 @@ There are no packages to install. OSSite is plain JavaScript on Node.js, and [Gr
 | `src/connection.js` | Connects your Cloudflare account |
 | `src/updates.js` | Looks for a new version |
 | `src/auth.js`, `src/sign-in.js` | Who may open the editor, and the page where they sign in |
-| `src/editor/` | The editor in the browser. Add your own blocks in `blocks.js`, and ready-made sections in `sections.js` and `sections.css`, and the simple choices on the Style tab in `quick.js`. |
-| `starter/` | The site you begin with |
+| `src/editor/` | The list of sites (`home.js`) and the editor (`editor.js`) in the browser. Add your own blocks in `blocks.js`, and ready-made sections in `sections.js` and `sections.css`, and the simple choices on the Style tab in `quick.js`. |
+| `starter/` | What a new site begins with |
 
 ## Limits
 

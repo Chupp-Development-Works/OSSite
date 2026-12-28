@@ -1,0 +1,57 @@
+/* The list of sites. The rest comes from editor.css. */
+body.home { grid-template-columns: 264px minmax(0, 1fr); }
+.home main { overflow: auto; padding-bottom: 48px; }
+.home .bar { position: sticky; top: 0; z-index: 5; padding: 18px 36px; }
+.home .bar h1 { font-size: 1.5rem; overflow-wrap: anywhere; }
+.home .bar button { padding-inline: 1.1rem; }
+#places { flex: 1 1 auto; display: flex; flex-direction: column; gap: 4px; }
+#places a { display: flex; align-items: center; gap: 12px; min-height: 2.75rem; padding: 8px 10px; border-radius: 10px; color: #c3cddd; font-weight: 500; text-decoration: none; }
+#places a:hover { background: #ffffff12; color: #fff; }
+#places a[aria-current] { background: #ffffff1c; color: #fff; font-weight: 700; }
+#places span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#places small { color: #97a4bb; font-weight: 500; }
+#places svg { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+#note { padding: 24px 36px 0; color: var(--soft); }
+#note:empty { display: none; }
+#cards { list-style: none; margin: 0; padding: 32px 36px; display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 32px 28px; }
+#cards:empty { display: none; }
+.card { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px 8px; align-content: start; }
+.look { grid-column: 1 / -1; position: relative; display: block; aspect-ratio: 16 / 10; overflow: hidden; border-radius: 14px; border: 1px solid var(--line); background: #fff; }
+a.look:hover, .card:has(.text > a:first-child:hover) .look { border-color: var(--pick); box-shadow: 0 10px 30px #0b0f1626; }
+.look iframe { position: absolute; top: 0; left: 0; width: 1280px; height: 800px; border: 0; transform: scale(var(--shrink, .25)); transform-origin: 0 0; pointer-events: none; }
+.look p { padding: 20px; color: var(--bad); background: var(--card); height: 100%; overflow: auto; }
+.text { display: grid; gap: 2px; align-content: start; justify-items: start; min-width: 0; overflow-wrap: anywhere; }
+.text > :first-child { font-size: 1.125rem; font-weight: 700; color: var(--ink); text-decoration: none; }
+.text > a:first-child:hover { text-decoration: underline; }
+.text small { font-size: .9375rem; color: var(--soft); }
+.text .live { color: var(--pick); font-size: .9375rem; }
+
+.more-menu { position: relative; }
+.more-menu summary { list-style: none; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 10px; cursor: pointer; }
+.more-menu summary::-webkit-details-marker { display: none; }
+.more-menu summary:hover, .more-menu[open] summary { background: var(--line); }
+.more-menu summary svg { width: 22px; height: 22px; stroke: currentColor; stroke-width: 3; stroke-linecap: round; }
+.more-menu div { position: absolute; right: 0; top: 44px; z-index: 4; min-width: 190px; padding: 6px; display: grid; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 40px #0b0f1640; }
+.more-menu div button { border: 0; background: none; text-align: left; font-weight: 500; }
+.more-menu div button:hover { background: var(--well); }
+
+.brand-look { display: grid; place-items: center; padding: 24px 24px 56px; font-size: 1.75rem; line-height: 1.2; text-align: center; }
+.brand-look img { max-width: 80%; max-height: 90px; }
+.dots { position: absolute; left: 20px; bottom: 18px; display: flex; gap: 8px; }
+.dots i { width: 24px; height: 24px; border-radius: 50%; border: 1px solid #8888; }
+
+#cards.rows { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.gone { grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; padding: 14px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+
+#nothing { max-width: 30rem; margin: 12vh auto 0; padding: 0 24px; display: grid; gap: 12px; justify-items: center; text-align: center; }
+#nothing h2 { font-size: 1.5rem; }
+#nothing p { color: var(--soft); margin-bottom: 10px; }
+
+@media (max-width: 760px) {
+  body.home { grid-template-columns: minmax(0, 1fr); height: auto; overflow: auto; }
+  .home aside { padding: 16px; gap: 14px; overflow: visible; }
+  .home main { overflow: visible; }
+  .home .bar, #cards { padding-inline: 20px; }
+  #places { flex-direction: row; flex-wrap: wrap; }
+}

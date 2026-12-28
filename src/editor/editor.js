@@ -1,6 +1,8 @@
+import { setupAccount } from "./account.js";
 import { blocks } from "./blocks.js";
 import { START, WHERE, complete, contrast, firstColor, fonts, recolor } from "./brand.js";
 import { setupColumns, spanOf, STEPS } from "./columns.js";
+import { $, api as shared, ApiError, ask, element, leave, leaving, list, notice, openForm } from "./common.js";
 import { setupDropdowns } from "./dropdown.js";
 import { setupGrips, TEXTS } from "./grips.js";
 import { setupOutlines } from "./outlines.js";
@@ -9,106 +11,10 @@ import { fillName, fills, pictureFill, quick } from "./quick.js";
 import { designs, looks, sections } from "./sections.js";
 import { Timeline } from "./timeline.js";
 
-const $ = (selector) => document.querySelector(selector);
-const token = $('meta[name="ossite-page"]').content;
+// The site's own address is /sites/its-folder/, and what's asked of the server starts with that too.
+const base = location.pathname;
+const api = (method, path, body) => shared(method, `${base.slice(1)}${path}`, body);
 let slug = new URLSearchParams(location.search).get("page") || "index";
-
-class ApiError extends Error {
-  constructor(message, code) {
-    super(message);
-    this.code = code;
-  }
-}
-
-async function api(method, path, body) {
-  const raw = body instanceof Blob;
-  let response;
-  try {
-    response = await fetch(`/api/${path}`, {
-      method,
-      headers: { "x-ossite-page": token, ...(body && !raw && { "content-type": "application/json" }) },
-      body: raw ? body : body && JSON.stringify(body),
-    });
-  } catch {
-    throw new ApiError("OSSite isn't running any more. Start it again in the terminal.", "offline");
-  }
-  const answer = await response.json().catch(() => ({}));
-  if (answer.code === "signed_out") notice("You're signed out.", { label: "Sign in", run: () => leave("/sign-in") });
-  if (!response.ok) throw new ApiError(answer.error ?? `OSSite answered with an error (${response.status}).`, answer.code);
-  return answer;
-}
-
-const element = (tag, text, attributes = {}) => {
-  const node = Object.assign(document.createElement(tag), attributes);
-  if (text) node.textContent = text;
-  return node;
-};
-
-// Notices and dialogs
-
-function notice(message, action) {
-  const box = $("#notice");
-  box.hidden = !message;
-  box.firstElementChild.textContent = message ?? "";
-  const button = box.lastElementChild;
-  button.hidden = !action;
-  button.textContent = action?.label ?? "";
-  button.onclick = action?.run ?? null;
-}
-
-for (const button of document.querySelectorAll("[data-close]")) button.onclick = () => button.closest("dialog").close();
-
-/** Opens a form. submit() gets its values, and an error keeps the form open. after() runs once it's closed. */
-function openForm(id, values, submit, after) {
-  const dialog = $(id);
-  const form = dialog.querySelector("form");
-  const error = form.querySelector(".error");
-  for (const [name, value] of Object.entries(values)) {
-    const field = form.elements[name];
-    if (field.type === "checkbox") field.checked = value;
-    else field.value = value;
-  }
-  if (error) error.textContent = "";
-  form.onsubmit = async (event) => {
-    event.preventDefault();
-    const given = {};
-    for (const field of form.elements) if (field.name) given[field.name] = field.type === "checkbox" ? field.checked : field.value;
-    const button = event.submitter;
-    if (button) button.disabled = true;
-    try {
-      const result = await submit(given);
-      dialog.close();
-      after?.(result);
-    } catch (problem) {
-      if (!error) throw problem;
-      error.textContent = problem.message;
-    } finally {
-      if (button) button.disabled = false;
-    }
-  };
-  dialog.showModal();
-}
-
-/** Asks a question, or just tells something when there's no choice to make. */
-function ask({ title, message = [], yes = "Close", cancel = false, danger = false }) {
-  const dialog = $("#dialog-ask");
-  dialog.querySelector("h2").textContent = title;
-  dialog.querySelector(".message").replaceChildren(...message.map((part) => (typeof part === "string" ? element("p", part) : part)));
-  const button = dialog.querySelector("[value=yes]");
-  button.textContent = yes;
-  button.classList.toggle("danger", danger);
-  dialog.querySelector("[data-close]").hidden = !cancel;
-  dialog.returnValue = "";
-  dialog.querySelector("form").onsubmit = null;
-  dialog.showModal();
-  return new Promise((done) => dialog.addEventListener("close", () => done(dialog.returnValue === "yes"), { once: true }));
-}
-
-const list = (items) => {
-  const ul = element("ul");
-  ul.append(...items.map((item) => element("li", item)));
-  return ul;
-};
 
 // The editor
 
@@ -116,7 +22,7 @@ let site = await api("GET", "site").catch((error) => void notice(error.message))
 if (!site) throw new Error("OSSite didn't start.");
 if (!site.pages.some((page) => page.slug === slug)) {
   slug = "index";
-  history.replaceState(null, "", "/");
+  history.replaceState(null, "", base);
 }
 let here = site.pages.find((page) => page.slug === slug);
 
@@ -174,7 +80,7 @@ const editor = grapesjs.init({
   protectedCss: "",
   avoidInlineStyle: true,
   panels: { defaults: [] },
-  canvas: { styles: ["/custom.css"] },
+  canvas: { styles: [`${base}custom.css`] },
   canvasCss: `
     .gjs-selected { outline-color: #a85800 !important; }
     [data-outlines] :is(main > section, body > header, body > footer) { outline: 2px solid #a8580073; outline-offset: -2px; }
@@ -798,7 +704,7 @@ function openProjects(from) {
     get.disabled = true;
     advice.textContent = "Asking GitHub...";
     try {
-      const { projects } = await api("POST", "github", { name: $("#github-name").value });
+      const { projects } = await shared("POST", "github", { name: $("#github-name").value });
       const added = projects.filter((one) => !items.some((item) => [item.code, item.link].filter(Boolean).some((address) => [one.code, one.link].includes(address))));
       // The examples have done their job once there's something real.
       if (added.length) items.splice(0, items.length, ...items.filter((item) => !EXAMPLE.test(item.name)));
@@ -1157,18 +1063,12 @@ function save() {
   return saving;
 }
 
-let leaving = false;
 const unsaved = () => last && JSON.stringify(current()) !== last;
 
 addEventListener("beforeunload", (event) => {
   if (!leaving && unsaved()) event.preventDefault();
 });
-function leave(address) {
-  leaving = true;
-  location.assign(address);
-  if (address === location.href) location.reload();
-}
-const pageAddress = (to) => (to === "index" ? "/" : `/?page=${to}`);
+const pageAddress = (to) => (to === "index" ? base : `${base}?page=${to}`);
 
 /** Shows a page that was just read, and starts keeping track of it. */
 function load(files) {
@@ -1256,6 +1156,16 @@ editor.onReady(async () => {
     fixing = false;
   });
   note();
+  const brand = new URLSearchParams(location.search).get("brand");
+  if (!brand) return;
+  // A new site that starts from a brand gets it right away.
+  history.replaceState(null, "", pageAddress(slug));
+  try {
+    await openBrand(brand);
+    $("#dialog-brand form").requestSubmit();
+  } catch (error) {
+    notice(error.message);
+  }
 });
 
 editor.on("asset:remove", async (removed) => {
@@ -1281,8 +1191,7 @@ function drawNames() {
 function drawPages() {
   $("#site-name").textContent = site.name;
   $("#page-title").textContent = here.title;
-  document.title = `${here.title} - OSSite`;
-  $("#version").textContent = `Version ${site.version}`;
+  document.title = `${here.title} - ${site.name}`;
   const linkTo = (page) => {
     const link = element("a", page.title, { href: pageAddress(page.slug) });
     if (page.slug === slug) link.setAttribute("aria-current", "page");
@@ -1396,6 +1305,9 @@ const withSaved = (task) => async (event) => {
   }
 };
 
+$("#all-sites").onclick = withSaved(() => leave("/"));
+setupAccount({ beforeSignOut: save }).catch((error) => notice(error.message));
+
 $("#preview").onclick = withSaved(() => void window.open(`${site.previewBase}${slug}.html`, "_blank", "noopener"));
 
 const suggest = (title) => title.normalize("NFKD").toLowerCase().replace(/[^a-z0-9\s-]/g, "").trim().replace(/[\s-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
@@ -1457,89 +1369,12 @@ async function openSettings() {
     site = await api("PUT", "settings", given);
     drawPages();
     // The page on screen shows custom.css too.
-    if (given.css !== css) for (const link of editor.Canvas.getDocument().querySelectorAll('link[href*="custom.css"]')) link.href = `/custom.css?${Date.now()}`;
+    if (given.css !== css) for (const link of editor.Canvas.getDocument().querySelectorAll('link[href*="custom.css"]')) link.href = `${base}custom.css?${Date.now()}`;
   });
 }
 $("#open-settings").onclick = withSaved(openSettings);
 
 const brokenLinks = (broken) => (broken.length ? ["These links lead to a page that isn't there:", list(broken.map((one) => `${one.href}, on ${one.page}`))] : []);
-
-// New versions
-
-let updates;
-
-function drawUpdates() {
-  const { version, latest, releases, checked, how, auto } = updates;
-  const newer = latest !== version;
-  $("#new-version").hidden = !newer;
-  $("#new-version span").textContent = `Version ${latest} is out`;
-  const dialog = $("#dialog-updates");
-  dialog.querySelector(".state").textContent = newer ? `Version ${latest} is out. You have ${version}.` : checked ? `You have version ${version}, which is the newest.` : `You have version ${version}.`;
-  const news = dialog.querySelector(".news");
-  news.hidden = !newer;
-  news.replaceChildren(...releases.flatMap((one) => [element("h3", `New in ${one.version}`), list(one.changes)]));
-  const box = dialog.querySelector(".how");
-  box.hidden = !newer;
-  box.querySelector("p").textContent = how.stop ? "To update, stop OSSite with Ctrl+C. Then run this in its folder:" : how.folder ? "To update, run this on the machine that OSSite is on:" : "To update, run this in OSSite's folder, on the machine that it's on:";
-  box.querySelector("code").textContent = how.commands;
-  box.querySelector("button").textContent = "Copy";
-  dialog.querySelector("[name=auto]").checked = auto;
-}
-
-function openUpdates() {
-  drawUpdates();
-  $("#dialog-updates .error").textContent = "";
-  $("#me").open = false;
-  $("#dialog-updates").showModal();
-}
-$("#new-version").onclick = openUpdates;
-$("#check-updates").onclick = async () => {
-  try {
-    updates ??= await api("GET", "updates");
-  } catch (error) {
-    return notice(error.message);
-  }
-  openUpdates();
-  const state = $("#dialog-updates .state");
-  state.textContent = "Asking GitHub...";
-  let problem = "";
-  try {
-    updates = await api("POST", "updates");
-  } catch (error) {
-    problem = error.message;
-  }
-  drawUpdates();
-  // What an earlier check found may not be true any more.
-  if (problem && updates.latest === updates.version) state.textContent = `You have version ${updates.version}.`;
-  $("#dialog-updates .error").textContent = problem;
-};
-$("#dialog-updates [name=auto]").onchange = async ({ target }) => {
-  try {
-    updates = await api("PUT", "updates", { auto: target.checked });
-    $("#dialog-updates .error").textContent = "";
-  } catch (error) {
-    $("#dialog-updates .error").textContent = error.message;
-  }
-};
-$("#dialog-updates .how button").onclick = async ({ target }) => {
-  const code = $("#dialog-updates .how code");
-  try {
-    await navigator.clipboard.writeText(code.textContent);
-  } catch {
-    // Browsers only have the clipboard on https and localhost. The old way needs a selection.
-    getSelection().selectAllChildren(code);
-    if (!document.execCommand("copy")) return void (target.textContent = "Press Ctrl+C");
-  }
-  target.textContent = "Copied";
-};
-
-/** The server asks GitHub once a day at most, however often this runs. It isn't worth a message when it fails. */
-const lookForUpdates = () => api("GET", "updates").then((found) => {
-  updates = found;
-  if (!$("#dialog-updates").open) drawUpdates();
-}, () => {});
-lookForUpdates();
-setInterval(lookForUpdates, 6 * 3_600_000);
 
 $("#open-export").onclick = withSaved(async () => {
   const { folder, files, broken } = await api("POST", "export");
@@ -1651,10 +1486,17 @@ function picker(id, start) {
     draw();
   };
   draw();
-  return { get: () => value };
+  return {
+    get: () => value,
+    set(next) {
+      value = next;
+      draw();
+    },
+  };
 }
 
-function openBrand() {
+async function openBrand(start = "") {
+  let { brands } = await api("GET", "brands");
   const dialog = $("#dialog-brand");
   const form = dialog.querySelector("form");
   const field = form.elements;
@@ -1706,6 +1548,49 @@ function openBrand() {
     return button;
   }));
   form.oninput = draw;
+
+  // A brand fills in this window. It's only on the site once someone saves that.
+  const which = $("#which-brand");
+  const said = $("#brand-state");
+  const listBrands = (now = "") => {
+    which.replaceChildren(element("option", brands.length ? "None" : "None saved yet", { value: "" }), ...brands.map((one) => element("option", one.name, { value: one.id })));
+    which.value = now;
+  };
+  const choose = (select, value) => {
+    const there = [...select.options].find((one) => one.value === value || sameFont(one.value, value));
+    if (!there) select.append(element("option", value.split(",")[0].replace(/["']/g, ""), { value }));
+    select.value = there?.value ?? value;
+  };
+  const fillIn = async (id) => {
+    const one = await api("POST", `brands/${id}`);
+    for (const role of roles) field[role].value = one.colors[role];
+    for (const name of ["font", "headings", "textSize", "width", "corners"]) choose(field[name], one[name]);
+    // A brand without a logo leaves the one that's here.
+    if (one.logo) {
+      logoPicker.set(`assets/${one.logo}`);
+      field.showName.checked = one.showName;
+    }
+    if (one.icon) iconPicker.set(`assets/${one.icon}`);
+    site.assets = [...new Set([...site.assets, one.logo, one.icon].filter(Boolean))];
+    said.textContent = `${one.name} is filled in. Select Save to use it.`;
+    draw();
+  };
+  listBrands();
+  said.textContent = "";
+  which.onchange = () => {
+    said.textContent = "";
+    if (which.value) fillIn(which.value).catch((error) => (said.textContent = error.message));
+  };
+  $("#keep-brand").onclick = () => openForm("#dialog-keep-brand", { name: brands.find((one) => one.id === which.value)?.name ?? site.name.slice(0, 60) }, async ({ name }) => {
+    const file = (from) => from.get().replace("assets/", "");
+    const kept = await api("POST", "brands", {
+      name, colors: chosen(), font: field.font.value, headings: field.headings.value, textSize: field.textSize.value, width: field.width.value, corners: field.corners.value,
+      logo: file(logoPicker), icon: file(iconPicker), showName: field.showName.checked,
+    });
+    ({ brands } = kept);
+    listBrands(kept.id);
+    said.textContent = "Saved. You can use it on your other sites now.";
+  });
   openForm("#dialog-brand", { name: site.name, showName: !logo() || Boolean(written), ...Object.fromEntries(roles.map((role) => [role, before[role]])) }, async (given) => {
     const old = site.name;
     const now = chosen();
@@ -1736,8 +1621,12 @@ function openBrand() {
     drawPages();
   });
   draw();
+  if (start && brands.some((one) => one.id === start)) {
+    which.value = start;
+    await fillIn(start);
+  }
 }
-$("#open-brand").onclick = withSaved(openBrand);
+$("#open-brand").onclick = withSaved(() => openBrand());
 
 // The menu in the header
 
@@ -1949,10 +1838,10 @@ const inPart = (component) => Object.values(parts).includes(component);
 $("#edit-html").onclick = async () => {
   const selected = editor.getSelected();
   const it = !selected || selected === editor.getWrapper() ? parts.page : selected;
-  const { html } = await api("POST", "html/text", { html: it.toHTML() });
+  const { html } = await shared("POST", "html/text", { html: it.toHTML() });
   $("#dialog-html .label").textContent = it.getName();
   openForm("#dialog-html", { html }, async (given) => {
-    const { html: next } = await api("POST", "html/boxes", { html: given.html });
+    const { html: next } = await shared("POST", "html/boxes", { html: given.html });
     if (!inPart(it)) return void editor.select(next.trim() ? it.replaceWith(next)[0] : it.remove() && undefined);
     // The header, the page and the footer stay where they are, so only what's in them changes.
     const [root] = new DOMParser().parseFromString(single(next, it.get("tagName")), "text/html").body.children;
@@ -1967,79 +1856,6 @@ const htmlOf = () => {
   $("#edit-html-of").textContent = `Of: ${(!selected || selected === editor.getWrapper() ? parts.page : selected)?.getName() ?? ""}`;
 };
 editor.on("component:selected component:deselected", htmlOf);
-
-// Who's signed in
-
-const WAYS = { access: "Cloudflare", google: "Google", discord: "Discord", password: "the password" };
-const FACES = { access: "/sign-in/access.png", google: "/sign-in/google.svg", discord: "/sign-in/discord.svg" };
-function drawMe() {
-  const { method, name } = site.person;
-  $("#me .face img").src = FACES[method] ?? "/editor/icon.svg";
-  $("#me .who").textContent = name || (method === "none" ? "No sign-in" : "Account");
-  $("#me .how").textContent = method === "none" ? "Anyone who can reach this address can edit your site." : `Signed in with ${WAYS[method]}`;
-  $("#me .full").textContent = name;
-  $("#sign-out").hidden = method === "none";
-}
-drawMe();
-document.addEventListener("pointerdown", (event) => {
-  if (!event.target.closest("#me")) $("#me").open = false;
-});
-$("#me").ontoggle = () => {
-  if ($("#me").open) $("#me .menu").scrollIntoView({ block: "nearest" });
-};
-$("#me").onkeydown = (event) => {
-  if (event.key === "Escape") $("#me").open = false;
-};
-$("#sign-out").onclick = withSaved(async () => {
-  const { to } = await api("DELETE", "session");
-  leave(to);
-});
-
-$("#open-sign-in").onclick = async () => {
-  $("#me").open = false;
-  const now = await api("GET", "sign-in").catch((error) => void notice(error.message));
-  if (!now) return;
-  const dialog = $("#dialog-sign-in");
-  const field = dialog.querySelector("form").elements;
-  const draw = () => {
-    dialog.querySelector(".ways").hidden = field.open.checked;
-    for (const way of ["access", "google", "discord", "password"]) dialog.querySelector(`[data-way=${way}] .set`).hidden = !field[`${way}On`].checked;
-    $("#allow").hidden = !field.googleOn.checked && !field.discordOn.checked;
-    const address = field.url.value.trim().replace(/\/+$/, "") || "https://site.example.com";
-    for (const way of ["google", "discord"]) dialog.querySelector(`[data-way=${way}] .back`).textContent = `${/^https?:/.test(address) ? address : `https://${address}`}/sign-in/${way}/callback`;
-  };
-  dialog.querySelector("form").oninput = draw;
-  const found = now.detected && !(now.methods.access && now.detected.aud === now.access.aud) ? now.detected : null;
-  const box = dialog.querySelector(".found");
-  box.hidden = !found;
-  if (found) {
-    box.querySelector("p").textContent = `This address is behind Cloudflare Access, for the team ${found.team}.`;
-    box.querySelector("button").onclick = () => {
-      Object.assign(field.team, { value: found.team });
-      Object.assign(field.aud, { value: found.aud });
-      field.accessOn.checked = true;
-      field.open.checked = false;
-      box.hidden = true;
-      draw();
-    };
-  }
-  for (const way of ["google", "discord"]) field[`${way}Secret`].placeholder = now[way].secret ? "Saved. Leave it empty to keep it." : "";
-  openForm("#dialog-sign-in", {
-    open: now.open, url: now.url || (location.protocol === "https:" ? location.origin : ""), allow: now.allow,
-    accessOn: now.methods.access, team: now.access.team, aud: now.access.aud,
-    googleOn: Boolean(now.google.id), googleId: now.google.id, googleSecret: "", discordOn: Boolean(now.discord.id), discordId: now.discord.id, discordSecret: "",
-    passwordOn: now.methods.password, password: "",
-  }, async (given) => {
-    await api("PUT", "sign-in", {
-      open: given.open, url: given.url, allow: given.allow,
-      access: { on: given.accessOn, team: given.team, aud: given.aud }, google: { on: given.googleOn, id: given.googleId, secret: given.googleSecret },
-      discord: { on: given.discordOn, id: given.discordId, secret: given.discordSecret }, password: { on: given.passwordOn, value: given.password },
-    });
-    site = await api("GET", "site");
-    drawMe();
-  });
-  draw();
-};
 
 // Publishing
 
@@ -2057,7 +1873,7 @@ function connectCloudflare() {
   openForm("#dialog-connect", { token: "", accountId: "" }, async (given) => {
     try {
       const account = byId.hidden ? given.account : given.accountId;
-      const { accounts, publishing } = await api("POST", "cloudflare", { token: given.token, account });
+      const { accounts, publishing } = await shared("POST", "cloudflare", { token: given.token, account });
       if (accounts) {
         which.querySelector("select").replaceChildren(...accounts.map(({ id, name }) => element("option", name, { value: id })));
         which.hidden = false;
@@ -2084,7 +1900,7 @@ async function publish() {
   $("#disconnect").onclick = async () => {
     dialog.close();
     try {
-      ({ publishing: site.publishing } = await api("DELETE", "cloudflare"));
+      ({ publishing: site.publishing } = await shared("DELETE", "cloudflare"));
       await ask({ title: "Disconnected", message: ["Your website stays the way it is. OSSite has forgotten the token. To make sure nobody can use it, delete it in Cloudflare too, under My Profile, then API Tokens."] });
     } catch (error) {
       notice(error.message);

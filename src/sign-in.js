@@ -15,7 +15,7 @@ const button = (name, label, href) =>
   `<a class="with" href="${escapeHtml(href)}"><span class="face ${name}"><img src="/sign-in/${name}.${name === "access" ? "png" : "svg"}" alt=""></span>Continue with ${label}</a>`;
 
 /** The page people see before the editor. It works without JavaScript. */
-export function signInPage({ name, methods, url, problem }) {
+export function signInPage({ methods, url, problem }) {
   const message = PROBLEMS[problem];
   const others = [
     // Cloudflare asks people to sign in before they get here. Coming back to the right address does that.
@@ -39,7 +39,7 @@ export function signInPage({ name, methods, url, problem }) {
   <div class="box">
     <div class="brand"><img src="/sign-in/icon.svg" alt="" width="48" height="48"><span>OS<b>Site</b></span></div>
     <h1>Sign in</h1>
-    <p class="to">to edit ${escapeHtml(name)}</p>
+    <p class="to">to edit your websites</p>
     ${message ? `<p class="problem" role="alert">${message}</p>` : ""}
     ${onlyAccess ? '<p class="problem">This address isn\'t behind Cloudflare Access. Open OSSite at the address you set up there.</p>' : ""}
     ${others.join("\n    ")}

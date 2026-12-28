@@ -4,7 +4,7 @@
 #
 #   bash install/docker.sh
 #
-# Run it again at any time to update. Your site, your password and the rest of .env stay the same.
+# Run it again at any time to update. Your sites, your password and the rest of .env stay the same.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
@@ -49,8 +49,8 @@ main() {
 
   # OSSite doesn't run as root in Docker, so its files have to belong to its user. The folder
   # data holds your Cloudflare token, so nobody else can open it.
-  mkdir -p site data
-  chown -R "$(get OSSITE_USER)" site data
+  mkdir -p site sites data
+  chown -R "$(get OSSITE_USER)" site sites data
   chmod 700 data
 
   docker compose up -d --build ||

@@ -21,6 +21,10 @@ const { version, repository } = JSON.parse(file("../package.json"));
 /** Everything the editor loads. Nothing else on your machine can be asked for. */
 const EDITOR_FILES = {
   "/editor/editor.js": "./editor/editor.js",
+  "/editor/account.js": "./editor/account.js",
+  "/editor/common.js": "./editor/common.js",
+  "/editor/home.js": "./editor/home.js",
+  "/editor/home.css": "./editor/home.css",
   "/editor/blocks.js": "./editor/blocks.js",
   "/editor/brand.js": "./editor/brand.js",
   "/editor/columns.js": "./editor/columns.js",
@@ -60,11 +64,16 @@ const EDITOR_TYPES = { ".png": "image/png", ".webp": "image/webp", ".js": "text/
  */
 const EDITOR_POLICY = [
   "default-src 'none'", "script-src 'self'", "style-src 'self' 'unsafe-inline' https:", "img-src * data: blob:", "media-src *",
-  "font-src 'self' data: https:", "connect-src 'self'", "frame-src https:", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
+  "font-src 'self' data: https:", "connect-src 'self'", "frame-src 'self' https:", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
 ].join("; ");
 const SIGN_IN_POLICY = "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 /** A preview does run the site's scripts, but as if it were on a website of its own. */
 const PREVIEW_POLICY = "sandbox allow-scripts allow-forms allow-popups allow-modals; frame-ancestors 'none'";
+/**
+ * The small picture of a site in the list. It has the editor's own origin, so that its files load
+ * behind Cloudflare Access too. That's safe because no script runs in it.
+ */
+const LOOK_POLICY = "sandbox allow-same-origin; script-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
 const ASSET_POLICY = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
 
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
@@ -99,29 +108,29 @@ async function readJson(request) {
 }
 
 /**
- * @param {{ site: import("./store.js").Site, hosts?: string[], password?: string,
+ * @param {{ sites: import("./sites.js").Sites, hosts?: string[], password?: string,
  *   data?: string, endpoints?: object, cloudflare?: { accountId?: string, token?: string, api?: string, pause?: number },
  *   install?: { docker?: boolean, folder?: string } }} options
  */
-export function createApp({ site, hosts = [], password = "", data = "", endpoints = {}, cloudflare = {}, install = {} }) {
+export function createApp({ sites, hosts = [], password = "", data = "", endpoints = {}, cloudflare = {}, install = {} }) {
   const allowed = new Set([...LOOPBACK, ...hosts.map(hostname).filter(Boolean)]);
   // Only the editor's own page gets this token, and every call it makes has to carry it.
   const pageToken = randomBytes(32).toString("hex");
   // The preview's address is a secret too, as its files can be loaded without a sign-in.
   const previewToken = randomBytes(24).toString("hex");
-  const previewBase = `/preview/${previewToken}/`;
+  const previews = `/preview/${previewToken}/`;
   const connection = new Connection({ ...cloudflare, folder: data });
   const auth = new Auth({ password, folder: data, endpoints });
   const updates = new Updates({ version, repository: repository.url, folder: data, source: endpoints.updates, install });
-  let publishing = false;
-  /** Two changes to the website at the same moment could end up in any order. */
-  async function oneAtATime(task) {
-    if (publishing) throw new SiteError("It's being published already.", 409, "busy");
-    publishing = true;
+  const publishing = new Set();
+  /** Two changes to a website at the same moment could end up in any order. */
+  async function oneAtATime(id, task) {
+    if (publishing.has(id)) throw new SiteError("It's being published already.", 409, "busy");
+    publishing.add(id);
     try {
       return await task();
     } finally {
-      publishing = false;
+      publishing.delete(id);
     }
   }
 
@@ -148,24 +157,34 @@ export function createApp({ site, hosts = [], password = "", data = "", endpoint
     return same(String(request.headers["x-ossite-page"] ?? ""), pageToken);
   }
 
-  const summary = (person) => {
+  const home = () => ({ sites: sites.list(), deleted: sites.deleted(), brands: sites.brands(), version });
+
+  const summary = (id, site) => {
     const { pages, name, icon, colors, project } = site.info();
     return {
-      name, icon, colors, project, pages, version, templates: Object.keys(templates), previewBase, folder: site.root,
+      id, name, icon, colors, project, pages, version, templates: Object.keys(templates), previewBase: `${previews}${id}/`, folder: site.root,
       assets: site.assets(),
       saved: site.saved(),
       publishing: connection.summary(),
-      person: { method: person.method, name: person.email || person.name || "" },
     };
   };
 
-  async function api(request, url, person, setCookie) {
-    const [, , area, name, ...rest] = url.pathname.split("/").map(decodeURIComponent);
+  /** What someone can do with one site. */
+  async function siteApi(request, id, [area, name, ...rest]) {
+    const site = sites.get(id);
     const route = `${request.method} ${area}${name ? "/:name" : ""}${rest.length ? "/more" : ""}`;
     switch (route) {
-      case "GET site": return summary(person);
+      case "GET site": return summary(id, site);
       case "GET settings": return site.settings();
-      case "PUT settings": return site.saveSettings(await readJson(request)), summary(person);
+      case "PUT settings": {
+        const given = await readJson(request);
+        if (given.project && given.project !== site.info().project) {
+          const other = sites.list().find((one) => one.id !== id && one.project === given.project);
+          if (other) throw new SiteError(`${other.name} already uses that address. Choose another one.`, 409, "project_taken");
+        }
+        site.saveSettings(given);
+        return summary(id, site);
+      }
       case "GET pages/:name": return site.open(name);
       case "PUT pages/:name": return site.save(name, await readJson(request));
       case "POST pages": return site.addPage(await readJson(request));
@@ -174,11 +193,45 @@ export function createApp({ site, hosts = [], password = "", data = "", endpoint
       case "GET links/:name": return { pages: site.linkedFrom(name) };
       case "POST assets/:name": return { name: site.addAsset(name, await readBody(request, MAX_ASSET)) };
       case "DELETE assets/:name": return site.deleteAsset(name), {};
-      // Shows a script as text in the box where someone edits HTML, and turns it back after.
-      case "POST github": return { projects: await githubProjects((await readJson(request)).name, endpoints.github) };
       case "POST saved": return { saved: site.keep(await readJson(request)) };
       case "DELETE saved/:name": return { saved: site.forget(name) };
       case "POST font": return site.addFont(), {};
+      case "GET brands": return { brands: sites.brands() };
+      case "POST brands": return { id: sites.keepBrand(site, await readJson(request)), brands: sites.brands() };
+      case "POST brands/:name": return sites.bringBrand(site, name);
+      case "POST export": return exportSite(site);
+      case "POST publish": {
+        const { replace, offline } = await readJson(request);
+        return oneAtATime(id, () => publish(site, { ...connection.publishOptions(), replace: replace === true, offline: offline === true }));
+      }
+      case "GET versions": return versions(site, connection.publishOptions());
+      case "POST versions": {
+        const { id: version } = await readJson(request);
+        return oneAtATime(id, () => goBack(site, { ...connection.publishOptions(), id: version }));
+      }
+      default: throw new SiteError("There's nothing at this address.", 404, "not_found");
+    }
+  }
+
+  async function api(request, url, person, setCookie) {
+    const [, , area, name, ...rest] = url.pathname.split("/").map(decodeURIComponent);
+    if (area === "sites" && rest.length) return siteApi(request, name, rest);
+    const route = `${request.method} ${area}${name ? "/:name" : ""}${rest.length ? "/more" : ""}`;
+    switch (route) {
+      case "GET home": return home();
+      case "GET me": return { version, person: { method: person.method, name: person.email || person.name || "" } };
+      case "POST sites": return { id: sites.create(await readJson(request)) };
+      case "PATCH sites/:name": return sites.change(name, await readJson(request)), home();
+      case "DELETE sites/:name": {
+        if (publishing.has(name)) throw new SiteError("It's being published right now. Try again in a moment.", 409, "busy");
+        return sites.delete(name), home();
+      }
+      case "POST copies/:name": return { id: sites.copy(name), ...home() };
+      case "POST deleted/:name": return { id: sites.putBack(name), ...home() };
+      case "DELETE deleted/:name": return sites.deleteForGood(name), home();
+      case "DELETE brands/:name": return sites.deleteBrand(name), home();
+      case "POST github": return { projects: await githubProjects((await readJson(request)).name, endpoints.github) };
+      // Shows a script as text in the box where someone edits HTML, and turns it back after.
       case "POST html/:name": {
         const { html } = await readJson(request);
         if (typeof html !== "string") throw new SiteError("The HTML is missing.");
@@ -201,18 +254,15 @@ export function createApp({ site, hosts = [], password = "", data = "", endpoint
         return { accounts, publishing: connection.summary() };
       }
       case "DELETE cloudflare": return connection.disconnect(), { publishing: connection.summary() };
-      case "POST export": return exportSite(site);
-      case "POST publish": {
-        const { replace, offline } = await readJson(request);
-        return oneAtATime(() => publish(site, { ...connection.publishOptions(), replace: replace === true, offline: offline === true }));
-      }
-      case "GET versions": return versions(site, connection.publishOptions());
-      case "POST versions": {
-        const { id } = await readJson(request);
-        return oneAtATime(() => goBack(site, { ...connection.publishOptions(), id }));
-      }
       default: throw new SiteError("There's nothing at this address.", 404, "not_found");
     }
+  }
+
+  /** One of the files of the finished site. */
+  function finished(site, wanted) {
+    const { files } = build(site);
+    const name = files.has(wanted) ? wanted : `${wanted}.html`;
+    return { name, content: files.get(name) };
   }
 
   async function handle(request, response) {
@@ -237,12 +287,10 @@ export function createApp({ site, hosts = [], password = "", data = "", endpoint
     }
     const reading = request.method === "GET" || request.method === "HEAD";
 
-    if (reading && path.startsWith(previewBase)) {
-      const wanted = path.slice(previewBase.length) || "index.html";
-      const { files } = build(site);
-      const content = files.get(wanted) ?? files.get(`${wanted}.html`);
+    if (reading && path.startsWith(previews)) {
+      const [id, ...rest] = path.slice(previews.length).split("/");
+      const { name, content } = finished(sites.get(id), rest.join("/") || "index.html");
       if (!content) return plain(404, "This page isn't in your site.");
-      const name = files.has(wanted) ? wanted : `${wanted}.html`;
       // The sandbox gives a preview no origin, so its fonts and modules need this to load.
       return send(200, content(), { "content-type": contentType(name), "content-security-policy": PREVIEW_POLICY, "access-control-allow-origin": "*" });
     }
@@ -251,7 +299,7 @@ export function createApp({ site, hosts = [], password = "", data = "", endpoint
     const person = await auth.who(request);
     if (path === "/sign-in") {
       if (person) return move("/");
-      const page = (status, problem) => send(status, signInPage({ name: site.info().name, methods: auth.methods(), url: auth.config.url, problem }), { "content-type": "text/html; charset=utf-8", "content-security-policy": SIGN_IN_POLICY });
+      const page = (status, problem) => send(status, signInPage({ methods: auth.methods(), url: auth.config.url, problem }), { "content-type": "text/html; charset=utf-8", "content-security-policy": SIGN_IN_POLICY });
       if (reading) return page(200, url.searchParams.get("problem"));
       if (request.method !== "POST") return plain(405, "This address can only be opened.");
       const place = request.headers["sec-fetch-site"];
@@ -272,7 +320,7 @@ export function createApp({ site, hosts = [], password = "", data = "", endpoint
     }
 
     if (!person) {
-      if (path === "/") return move("/sign-in");
+      if (path === "/" || /^\/sites\/[^/]*\/?$/.test(path)) return move("/sign-in");
       return path.startsWith("/api/") ? json(401, { error: "You're signed out.", code: "signed_out" }) : plain(401, "Sign in to open OSSite.");
     }
 
@@ -283,17 +331,30 @@ export function createApp({ site, hosts = [], password = "", data = "", endpoint
       return json(200, answer ?? {}, cookies.length && { "set-cookie": cookies });
     }
     if (!reading) return plain(405, "This address can only be opened.");
-    if (path === "/") {
+    const page = (name) => {
       const dest = request.headers["sec-fetch-dest"];
       if (dest && dest !== "document") return plain(403, "Open OSSite in a browser tab.");
-      const html = file("./editor/index.html").toString().replace("__TOKEN__", pageToken);
+      const html = file(name).toString().replace("__TOKEN__", pageToken).replace(/<!-- (account-\w+) -->/g, (_, part) => file(`./editor/${part}.html`).toString());
       return send(200, html, { "content-type": "text/html; charset=utf-8", "content-security-policy": EDITOR_POLICY });
-    }
+    };
+    if (path === "/") return page("./editor/home.html");
     if (Object.hasOwn(EDITOR_FILES, path)) return send(200, file(EDITOR_FILES[path]), { "content-type": EDITOR_TYPES[extname(path)] });
-    if (path === "/custom.css") return send(200, site.readOptional("custom.css"), { "content-type": "text/css; charset=utf-8" });
-    if (path.startsWith("/assets/")) {
-      const name = path.slice("/assets/".length);
-      return send(200, readFileSync(site.assetPath(name)), { "content-type": contentType(name), "content-security-policy": ASSET_POLICY });
+    const asset = (from, name) => send(200, readFileSync(from), { "content-type": contentType(name), "content-security-policy": ASSET_POLICY });
+
+    const [, area, id, inside, ...rest] = path.split("/");
+    if (area === "brands" && inside && !rest.length) return asset(sites.brandFile(id, inside), inside);
+    if (area === "sites" && id) {
+      if (!sites.folders().has(id)) return inside ? plain(404, "That site isn't here any more.") : move("/");
+      if (inside === undefined) return move(`/sites/${id}/${url.search}`);
+      const site = sites.get(id);
+      if (inside === "") return page("./editor/index.html");
+      if (inside === "custom.css" && !rest.length) return send(200, site.readOptional("custom.css"), { "content-type": "text/css; charset=utf-8" });
+      if (inside === "assets") return asset(site.assetPath(rest.join("/")), rest.join("/"));
+      if (inside === "look") {
+        const { name, content } = finished(site, rest.join("/") || "index.html");
+        if (!content) return plain(404, "This page isn't in your site.");
+        return send(200, content(), { "content-type": contentType(name), "content-security-policy": LOOK_POLICY });
+      }
     }
     return plain(404, "There's nothing at this address.");
   }
