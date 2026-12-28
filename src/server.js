@@ -13,9 +13,10 @@ import { signInPage } from "./sign-in.js";
 import { MAX_ASSET } from "./store.js";
 import { templates } from "./templates.js";
 import { tidyHtml } from "./tidy.js";
+import { Updates } from "./updates.js";
 
 const file = (path) => readFileSync(new URL(path, import.meta.url));
-const { version } = JSON.parse(file("../package.json"));
+const { version, repository } = JSON.parse(file("../package.json"));
 
 /** Everything the editor loads. Nothing else on your machine can be asked for. */
 const EDITOR_FILES = {
@@ -96,9 +97,10 @@ async function readJson(request) {
 
 /**
  * @param {{ site: import("./store.js").Site, hosts?: string[], password?: string,
- *   data?: string, endpoints?: object, cloudflare?: { accountId?: string, token?: string, api?: string, pause?: number } }} options
+ *   data?: string, endpoints?: object, cloudflare?: { accountId?: string, token?: string, api?: string, pause?: number },
+ *   install?: { docker?: boolean, folder?: string } }} options
  */
-export function createApp({ site, hosts = [], password = "", data = "", endpoints = {}, cloudflare = {} }) {
+export function createApp({ site, hosts = [], password = "", data = "", endpoints = {}, cloudflare = {}, install = {} }) {
   const allowed = new Set([...LOOPBACK, ...hosts.map(hostname).filter(Boolean)]);
   // Only the editor's own page gets this token, and every call it makes has to carry it.
   const pageToken = randomBytes(32).toString("hex");
@@ -107,6 +109,7 @@ export function createApp({ site, hosts = [], password = "", data = "", endpoint
   const previewBase = `/preview/${previewToken}/`;
   const connection = new Connection({ ...cloudflare, folder: data });
   const auth = new Auth({ password, folder: data, endpoints });
+  const updates = new Updates({ version, repository: repository.url, folder: data, source: endpoints.updates, install });
   let publishing = false;
 
   const digest = (value) => createHash("sha256").update(value).digest();
@@ -168,6 +171,9 @@ export function createApp({ site, hosts = [], password = "", data = "", endpoint
         if (typeof html !== "string") throw new SiteError("The HTML is missing.");
         return { html: name === "text" ? tidyHtml(fromBoxes(html)) : toBoxes(html) };
       }
+      case "GET updates": return updates.check();
+      case "POST updates": return updates.check(true);
+      case "PUT updates": return updates.setAuto((await readJson(request)).auto === true);
       case "GET sign-in": return auth.settings(request);
       case "PUT sign-in": {
         setCookie(await auth.change(request, person, await readJson(request)));

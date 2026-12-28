@@ -42,6 +42,10 @@ main() {
   keep_or_set OSSITE_HOSTS "$address"
   keep_or_set OSSITE_PASSWORD "$(od -An -tx1 -N12 /dev/urandom | tr -d ' \n')"
   keep_or_set OSSITE_USER 1000:1000
+  # Only for the command that the editor shows for an update. It's written again each time, in case
+  # the folder moved.
+  sed -i '/^OSSITE_FOLDER=/d' .env
+  case "$PWD" in *[!A-Za-z0-9_./-]*) ;; *) echo "OSSITE_FOLDER=$PWD" >>.env ;; esac
 
   # OSSite doesn't run as root in Docker, so its files have to belong to its user. The folder
   # data holds your Cloudflare token, so nobody else can open it.

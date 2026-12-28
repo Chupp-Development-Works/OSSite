@@ -38,6 +38,7 @@ try {
 const app = createApp({
   site, hosts, password, data,
   cloudflare: { accountId: env("CLOUDFLARE_ACCOUNT_ID"), token: env("CLOUDFLARE_API_TOKEN") },
+  install: { docker: env("OSSITE_DOCKER") === "1", folder: env("OSSITE_FOLDER") },
 });
 app.on("error", (error) => {
   if (error.code === "EADDRINUSE") stop(`Port ${port} is in use. Close the other program, or set OSSITE_PORT to another number.`);

@@ -41,7 +41,7 @@ Your site is a plain folder of files. You can read it, change it by hand, keep i
 - Exports a finished site that works on any web host
 - Publishes to Cloudflare Pages with one button
 - Lets people sign in with Cloudflare, Google, Discord or a password
-- Loads nothing from the internet, and sends nothing about you or your site to anyone. It only asks GitHub for projects when you tell it to.
+- Loads nothing from the internet, and sends nothing about you or your site to anyone. The two times it asks GitHub for something are when you get your projects from there, and [once a day for new versions](#update-ossite), which you can switch off.
 
 ## Install
 
@@ -292,6 +292,10 @@ Delete `data/sign-in.json` and start OSSite again. The password in `.env` works 
 
 ## Update OSSite
 
+When there's a new version, the sidebar says so. Select it to see what's new and the command to run. To look right away, select your account at the bottom left, then **Check for updates**.
+
+OSSite asks GitHub for [the list of versions](CHANGELOG.md) once a day at most, while the editor is open. It sends nothing about you or your site, though GitHub sees the internet address it comes from, as with any website. Turn off **Check once a day** in the same place if you don't want that. It never updates by itself.
+
 ```sh
 git pull
 npm start
@@ -322,6 +326,8 @@ With Docker, run `git pull`, then `docker compose up -d --build`. On a server, r
 npm test
 ```
 
+For a new version, change the number in `package.json` and add it to the top of `CHANGELOG.md`. Everyone who runs OSSite is told about it once that's on GitHub. In a fork, change `repository` in `package.json` as well, so that it looks for your versions.
+
 There are no packages to install. OSSite is plain JavaScript on Node.js, and [GrapesJS](https://grapesjs.com) 0.23.9 is included in `vendor/grapesjs`. Two of its defaults are turned off in `src/editor/editor.js`: it reports usage to its makers, and it loads icons from the web.
 
 | File | What it does |
@@ -334,6 +340,7 @@ There are no packages to install. OSSite is plain JavaScript on Node.js, and [Gr
 | `src/menu.js` | Opens and closes the menu on the finished site |
 | `src/publish.js` | Sends it to Cloudflare Pages |
 | `src/connection.js` | Connects your Cloudflare account |
+| `src/updates.js` | Looks for a new version |
 | `src/auth.js`, `src/sign-in.js` | Who may open the editor, and the page where they sign in |
 | `src/editor/` | The editor in the browser. Add your own blocks in `blocks.js`, and ready-made sections in `sections.js` and `sections.css`, and the simple choices on the Style tab in `quick.js`. |
 | `starter/` | The site you begin with |

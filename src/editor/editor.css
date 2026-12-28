@@ -160,6 +160,17 @@ dialog > form > .buttons { position: sticky; bottom: 0; margin: 0 -32px -32px; p
 #me .menu button { color: #fff; }
 #me .menu #version { border-top: 1px solid #ffffff1f; margin-top: 6px; padding: 10px 10px 4px; }
 
+/* A new version */
+aside #new-version { border: 1px solid #ffb34766; color: #ffb347; font-weight: 600; margin-bottom: -14px; }
+aside #new-version[hidden] { display: none; }
+aside #new-version:hover { background: #ffb3471f; color: #ffb347; }
+#dialog-updates .news { display: grid; gap: 12px; max-height: 40vh; overflow: auto; }
+#dialog-updates h3 { font-size: 1rem; margin: 0; }
+#dialog-updates .news ul { margin: 0; padding-left: 1.2em; display: grid; gap: 6px; }
+#dialog-updates .how { display: grid; gap: 10px; justify-items: start; }
+#dialog-updates pre { width: 100%; margin: 0; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--well); white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
+#dialog-updates [hidden] { display: none; }
+
 /* The menu dialog */
 #menu-items, #menu-items ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 #menu-items ul { margin: 10px 0 0 28px; }

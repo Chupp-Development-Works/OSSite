@@ -24,4 +24,6 @@ services:
       OSSITE_PASSWORD: "${OSSITE_PASSWORD:-}"
       # The port above is what keeps others out while there's no password.
       OSSITE_NO_PASSWORD: "${OSSITE_LISTEN:-1}"
+      # Where install/docker.sh is, so that the editor can show the right command for an update.
+      OSSITE_FOLDER: "${OSSITE_FOLDER:-}"
     restart: unless-stopped

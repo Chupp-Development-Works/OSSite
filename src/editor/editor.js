@@ -1216,6 +1216,83 @@ $("#open-settings").onclick = withSaved(openSettings);
 
 const brokenLinks = (broken) => (broken.length ? ["These links lead to a page that isn't there:", list(broken.map((one) => `${one.href}, on ${one.page}`))] : []);
 
+// New versions
+
+let updates;
+
+function drawUpdates() {
+  const { version, latest, releases, checked, how, auto } = updates;
+  const newer = latest !== version;
+  $("#new-version").hidden = !newer;
+  $("#new-version span").textContent = `Version ${latest} is out`;
+  const dialog = $("#dialog-updates");
+  dialog.querySelector(".state").textContent = newer ? `Version ${latest} is out. You have ${version}.` : checked ? `You have version ${version}, which is the newest.` : `You have version ${version}.`;
+  const news = dialog.querySelector(".news");
+  news.hidden = !newer;
+  news.replaceChildren(...releases.flatMap((one) => [element("h3", `New in ${one.version}`), list(one.changes)]));
+  const box = dialog.querySelector(".how");
+  box.hidden = !newer;
+  box.querySelector("p").textContent = how.stop ? "To update, stop OSSite with Ctrl+C. Then run this in its folder:" : how.folder ? "To update, run this on the machine that OSSite is on:" : "To update, run this in OSSite's folder, on the machine that it's on:";
+  box.querySelector("code").textContent = how.commands;
+  box.querySelector("button").textContent = "Copy";
+  dialog.querySelector("[name=auto]").checked = auto;
+}
+
+function openUpdates() {
+  drawUpdates();
+  $("#dialog-updates .error").textContent = "";
+  $("#me").open = false;
+  $("#dialog-updates").showModal();
+}
+$("#new-version").onclick = openUpdates;
+$("#check-updates").onclick = async () => {
+  try {
+    updates ??= await api("GET", "updates");
+  } catch (error) {
+    return notice(error.message);
+  }
+  openUpdates();
+  const state = $("#dialog-updates .state");
+  state.textContent = "Asking GitHub...";
+  let problem = "";
+  try {
+    updates = await api("POST", "updates");
+  } catch (error) {
+    problem = error.message;
+  }
+  drawUpdates();
+  // What an earlier check found may not be true any more.
+  if (problem && updates.latest === updates.version) state.textContent = `You have version ${updates.version}.`;
+  $("#dialog-updates .error").textContent = problem;
+};
+$("#dialog-updates [name=auto]").onchange = async ({ target }) => {
+  try {
+    updates = await api("PUT", "updates", { auto: target.checked });
+    $("#dialog-updates .error").textContent = "";
+  } catch (error) {
+    $("#dialog-updates .error").textContent = error.message;
+  }
+};
+$("#dialog-updates .how button").onclick = async ({ target }) => {
+  const code = $("#dialog-updates .how code");
+  try {
+    await navigator.clipboard.writeText(code.textContent);
+  } catch {
+    // Browsers only have the clipboard on https and localhost. The old way needs a selection.
+    getSelection().selectAllChildren(code);
+    if (!document.execCommand("copy")) return void (target.textContent = "Press Ctrl+C");
+  }
+  target.textContent = "Copied";
+};
+
+/** The server asks GitHub once a day at most, however often this runs. It isn't worth a message when it fails. */
+const lookForUpdates = () => api("GET", "updates").then((found) => {
+  updates = found;
+  if (!$("#dialog-updates").open) drawUpdates();
+}, () => {});
+lookForUpdates();
+setInterval(lookForUpdates, 6 * 3_600_000);
+
 $("#open-export").onclick = withSaved(async () => {
   const { folder, files, broken } = await api("POST", "export");
   await ask({ title: "Exported", message: [`${files} files are in this folder. You can put them on any web host.`, element("code", folder), ...brokenLinks(broken)] });
