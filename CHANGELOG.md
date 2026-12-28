@@ -3,6 +3,10 @@
 Copies of OSSite read this file to see if there's a newer version. Add each version at the top, with
 the same number as in `package.json`.
 
+## 0.9.0
+
+- Removed the AI tab. What it made stays on your pages. If you had connected one, delete `data/ai.json`, which has your key in it.
+
 ## 0.8.0
 
 - Pictures: choose another one or let it lead somewhere on the **Options** tab, in a new window for choosing them

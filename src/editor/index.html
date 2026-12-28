@@ -57,7 +57,6 @@
     <button type="button" role="tab" id="tab-style" aria-controls="style" aria-selected="false" tabindex="-1">Style</button>
     <button type="button" role="tab" id="tab-options" aria-controls="options" aria-selected="false" tabindex="-1">Options</button>
     <button type="button" role="tab" id="tab-layers" aria-controls="layers" aria-selected="false" tabindex="-1">Layers</button>
-    <button type="button" role="tab" id="tab-ai" aria-controls="ai" aria-selected="false" tabindex="-1">AI</button>
   </div>
   <div class="tool" id="blocks" role="tabpanel" aria-labelledby="tab-blocks"><p class="hint">Click a block to add it, or drag it to where you want it.</p><div id="block-list"></div><div class="more"><button type="button" id="open-designs">Ready-made pages</button></div></div>
   <div class="tool" id="style" role="tabpanel" aria-labelledby="tab-style" hidden>
@@ -74,23 +73,6 @@
   </div>
   <div class="tool" id="options" role="tabpanel" aria-labelledby="tab-options" hidden><p class="hint">Select a link, image or video on the page to change where it leads or what it shows.</p><div id="traits"></div><div class="more"><button type="button" id="edit-html">Edit the HTML</button><small id="edit-html-of"></small></div></div>
   <div class="tool" id="layers" role="tabpanel" aria-labelledby="tab-layers" hidden></div>
-  <div class="tool" id="ai" role="tabpanel" aria-labelledby="tab-ai" hidden>
-    <div class="off"><p class="hint">Say what you want, and an AI builds it with OSSite's own blocks. You can change all of it after. It works with your own account at Claude or OpenAI, or with one that runs at home, such as Ollama.</p><button type="button" class="primary" id="connect-ai">Connect an AI</button></div>
-    <form class="on" hidden>
-      <div class="group" role="group" aria-label="What to build">
-        <button type="button" data-build="section" aria-pressed="false">This section</button>
-        <button type="button" data-build="add" aria-pressed="true">New section</button>
-        <button type="button" data-build="page" aria-pressed="false">This page</button>
-        <button type="button" data-build="site" aria-pressed="false">Whole site</button>
-      </div>
-      <p class="hint about"></p>
-      <label>What do you want?<textarea name="wish" rows="7" maxlength="20000" required></textarea></label>
-      <div class="go"><button class="primary">Build it</button><button type="button" class="stop" hidden>Stop</button></div>
-      <p class="state" role="status"></p>
-      <p class="error" role="alert"></p>
-      <div class="model"><label>Model<select name="model"></select></label><button type="button" class="quiet" id="change-ai">Change the connection</button></div>
-    </form>
-  </div>
 </section>
 
 <dialog id="dialog-add"><form method="dialog">
@@ -245,16 +227,6 @@
   </div>
   <p class="error" role="alert"></p>
   <div class="buttons"><button type="button" data-close>Cancel</button><button class="primary">Save</button></div>
-</form></dialog>
-
-<dialog id="dialog-ai"><form method="dialog">
-  <h2>Connect an AI</h2>
-  <label>Which one<select name="kind"><option value="claude">Claude</option><option value="openai">OpenAI</option><option value="other">Another one, or one at home</option></select></label>
-  <label class="other">Its address<input name="address" placeholder="http://192.168.1.20:11434/v1" autocomplete="off" spellcheck="false"><small>It has to work like OpenAI's API, as Ollama, LM Studio and OpenRouter do.</small></label>
-  <label>Key<input name="key" type="password" autocomplete="off" spellcheck="false"><small class="where"></small></label>
-  <small>The key stays on the machine that runs OSSite. What you ask for goes to this AI, with the page it's about and the names of your pages and images. It can cost money, which they bill to you.<span class="plain" hidden> This connection isn't encrypted, so only do this on a network you trust.</span></small>
-  <p class="error" role="alert"></p>
-  <div class="buttons"><button type="button" class="danger" id="disconnect-ai">Disconnect</button><button type="button" data-close>Cancel</button><button class="primary">Connect</button></div>
 </form></dialog>
 
 <dialog id="dialog-updates"><form method="dialog">

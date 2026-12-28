@@ -31,7 +31,6 @@ Your site is a plain folder of files. You can read it, change it by hand, keep i
 - Lets you put things anywhere on the page, and they snap to a grid of 12 steps
 - Lets you drag the edge of columns, pictures and sections to size them
 - Saves your own sections, to use them again on other pages
-- Builds sections, pages or a whole site from what you tell an AI, if you connect one
 - Makes menus with dropdowns, which fold behind a button on phones
 - Builds sites with as many pages as you like, by clicking or dragging blocks
 - Changes your logo, colors and fonts for the whole site in one place
@@ -43,7 +42,7 @@ Your site is a plain folder of files. You can read it, change it by hand, keep i
 - Exports a finished site that works on any web host
 - Publishes to Cloudflare Pages with one button
 - Lets people sign in with Cloudflare, Google, Discord or a password
-- Loads nothing from the internet, and sends nothing about you or your site to anyone. There are three exceptions, and you decide about each: when you get your projects from GitHub, [once a day to look for a new version](#update-ossite), and when you [ask an AI](#build-with-an-ai) that you connected.
+- Loads nothing from the internet, and sends nothing about you or your site to anyone. There are two exceptions, and you decide about both: when you get your projects from GitHub, and [once a day to look for a new version](#update-ossite).
 
 ## Install
 
@@ -157,25 +156,6 @@ Projects from GitHub are copied to your page once. When something changes on Git
 ### Use your own sections again
 
 Select a section and **Save to use again** in its toolbar. It's then on the **Add** tab, under **Saved**. To start a whole page from another, choose the page under **A copy of** when you add one. A copy is separate, so changing it leaves the first one alone.
-
-### Build with an AI
-
-On the **AI** tab, say what you want in your own words. Choose whether it's for the section you selected, a new section, the whole page or the whole site. What it makes is built from the same blocks as everything else, so you can change it by hand after. **Undo** takes it back, except for pages it added, which you can delete.
-
-You need your own account for this. Select **Connect an AI** and paste a key:
-
-| Which one | Where the key comes from |
-| --- | --- |
-| Claude | [console.anthropic.com](https://console.anthropic.com/settings/keys) |
-| OpenAI | [platform.openai.com](https://platform.openai.com/api-keys) |
-| One at home, such as Ollama or LM Studio | None needed. Its address looks like `http://192.168.1.20:11434/v1`. |
-| Another service that works like OpenAI's API, such as OpenRouter | That service |
-
-What you ask for is sent to that AI, together with the page it's about and the names of your pages and images. Claude and OpenAI charge for each request. Everyone who can open your editor can use the key, but can't see it. It's kept in `data/ai.json`.
-
-An AI can get facts wrong, so read what it wrote before you publish. OSSite doesn't let it add scripts, forms or anything that loads from another website.
-
-A model at home needs room for about 10,000 words at once. Ollama uses less than that by default, so raise its context length if the answers make no sense. When OSSite runs in Docker, `localhost` is the container itself, so use the address of the machine that the AI runs on.
 
 ### Branding
 
@@ -356,7 +336,6 @@ With Docker, run `git pull`, then `docker compose up -d --build`. On a server, r
 | "has files in it, but no site.json" | OSSite only opens an empty folder or one it made. Choose another folder. |
 | "OSSite doesn't answer to this address" | This is only checked when nobody has to sign in. Put the address you typed in `OSSITE_HOSTS` in `.env`, without the port. |
 | "This page was changed somewhere else" | It's open in two tabs, or its files were changed by hand. Select **Load it again**. |
-| The AI "refused the key" | Make a new key, and check that the account has credit. A chat subscription, such as Claude Pro or ChatGPT Plus, doesn't come with one. |
 | "Cloudflare refused the token" | Under **Publish**, select **Disconnect** and connect it again. |
 | "is built from a Git repository" | Cloudflare doesn't take files for a project like that. Choose another project name. |
 | Docker says `permission denied` | The container can't write to `site` or `data`. On a server, run `bash install/docker.sh`. Otherwise run `id -u` and `id -g`, and put `OSSITE_USER=1001:1001` in `.env` with your own numbers. |
@@ -382,7 +361,6 @@ There are no packages to install. OSSite is plain JavaScript on Node.js, and [Gr
 | `src/menu.js` | Opens and closes the menu on the finished site |
 | `src/publish.js` | Sends it to Cloudflare Pages |
 | `src/connection.js` | Connects your Cloudflare account |
-| `src/ai.js`, `src/ai-prompt.js` | Asks the AI, and what it's told |
 | `src/updates.js` | Looks for a new version |
 | `src/auth.js`, `src/sign-in.js` | Who may open the editor, and the page where they sign in |
 | `src/editor/` | The editor in the browser. Add your own blocks in `blocks.js`, and ready-made sections in `sections.js` and `sections.css`, and the simple choices on the Style tab in `quick.js`. |
