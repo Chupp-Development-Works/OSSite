@@ -844,8 +844,9 @@ function show(files) {
   // With only a line break in it, GrapesJS would take an empty page for a piece of text, and
   // nothing can be dropped in one.
   const page = files.page.replace(/^(\s*<main\b[^>]*>)\s+(<\/main>\s*)$/, "$1$2");
-  editor.setStyle(files.css);
   editor.setComponents(single(files.header, "header") + single(page, "main") + single(files.footer, "footer"));
+  // This comes second, because GrapesJS also throws away the styles of everything it replaces.
+  editor.setStyle(files.css);
   Object.keys(PARTS).forEach((part, i) => {
     parts[part] = editor.getWrapper().components().at(i);
     parts[part].set({ removable: false, draggable: false, copyable: false, name: PARTS[part], "custom-name": PARTS[part] });

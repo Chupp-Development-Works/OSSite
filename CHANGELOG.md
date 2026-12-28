@@ -3,6 +3,10 @@
 Copies of OSSite read this file to see if there's a newer version. Add each version at the top, with
 the same number as in `package.json`.
 
+## 0.5.1
+
+- Fixed: styles you gave to single things could get lost after switching pages or using **Undo**
+
 ## 0.5.0
 
 - OSSite tells you when there's a new version, what's in it, and how to update
