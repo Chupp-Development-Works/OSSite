@@ -336,3 +336,12 @@ test("links to a place on the same page scroll there", (t) => {
   assert.doesNotMatch(page(site, "index.html"), /scroll-behavior/);
   assert.equal(site.info().smooth, false);
 });
+
+test("a picture that nobody chose yet isn't on the website", (t) => {
+  const { site } = newSite(t);
+  // This is what GrapesJS puts there.
+  const empty = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="100" viewBox="0 0 24 24" style="fill: rgba(0,0,0,0.15); transform: scale(0.75)">\n        <path d="M8.5 13.5l2.5"></path>\n      </svg>').toString("base64");
+  site.save("index", { ...site.open("index"), page: `<main><section><img id="a" src="data:image/svg+xml;base64,${empty}" alt=""/><img src="assets/real.png"/></section></main>` });
+  assert.equal(page(site, "index.html").match(/<img/g).length, 1);
+  assert.match(page(site, "index.html"), /assets\/real\.png/);
+});

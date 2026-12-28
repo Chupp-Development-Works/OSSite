@@ -456,7 +456,8 @@ export function setupColumns({ editor, frame, parts }) {
   }
 
   /** An empty column next to something, to put something in. */
-  function addBeside(it) {
+  function addBeside(given) {
+    const it = unitOf(given);
     const own = columnFor(it);
     const row = own?.parent() ?? giveRow(it, { start: 1, span: STEPS });
     const column = own ?? it.parent();
@@ -465,11 +466,18 @@ export function setupColumns({ editor, frame, parts }) {
     write(row, places);
     return columnsOf(row)[index] ?? added;
   }
-  const canHaveBeside = (it) => {
+  const canHaveBeside = (given) => {
+    const it = unitOf(given);
     const element = it?.getEl();
     if (!element?.matches?.("main .wrap *") || !element.matches(SINGLE) || element.matches("li a, p a")) return false;
     const row = columnFor(it)?.parent();
     return !row || columnsOf(row).length < (isInside(row.getEl().parentElement) ? 3 : 6);
+  };
+
+  /** A picture with a link around it is one thing. This is what moves then. */
+  const unitOf = (it) => {
+    const around = it?.parent();
+    return around?.get("tagName") === "a" && columnsOf(around).length === 1 && it.getEl()?.matches("img") ? around : it;
   };
 
   /** Where something is before it's dragged, for putting it back and for cleaning up after it. */
@@ -484,7 +492,10 @@ export function setupColumns({ editor, frame, parts }) {
     return null;
   }
   /** Something straight in a section's content can get a place too, once its edge is dragged. */
-  const canHaveRow = (it) => Boolean(it?.getEl()?.matches?.("main > section > .wrap > *") && it.getEl().matches(SINGLE));
+  const canHaveRow = (it) => {
+    const element = unitOf(it)?.getEl();
+    return Boolean(element?.matches?.("main > section > .wrap > *") && element.matches(SINGLE));
+  };
 
-  return { start, stop, place, read, write, show, hide, columnsOf, gridOf, giveRow, holder, canHaveRow, remember, addBeside, canHaveBeside };
+  return { start, stop, place, read, write, show, hide, columnsOf, gridOf, giveRow, holder, canHaveRow, remember, unitOf, addBeside, canHaveBeside };
 }

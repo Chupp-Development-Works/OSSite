@@ -4,6 +4,15 @@
  */
 import { moveEdge, STEPS } from "./columns.js";
 
+/** The toolbar of something narrow at the left edge would be cut off. */
+function keepInside(toolbar, area) {
+  if (!toolbar.offsetWidth) return;
+  const moved = parseFloat(toolbar.style.translate) || 0;
+  const left = toolbar.getBoundingClientRect().left - moved - area.left;
+  const by = Math.max(0, 4 - left);
+  if (by !== moved) toolbar.style.translate = by ? `${by}px` : "";
+}
+
 const PHONE = "(max-width: 600px)";
 const near = (value, step) => Math.round(value / step) * step;
 const between = (value, low, high) => Math.min(high, Math.max(low, value));
@@ -32,7 +41,8 @@ export function setupGrips({ editor, frame, columns, changed }) {
   };
 
   /** Moves the left or right edge of a column over the steps of the grid. */
-  const edge = (side) => (component) => {
+  const edge = (side) => (given) => {
+    const component = columns.unitOf(given);
     let own = columns.holder(component);
     const grid = columns.gridOf(own ? own.parent().getEl() : component.getEl().parentElement);
     let row = own?.parent();
@@ -47,7 +57,7 @@ export function setupGrips({ editor, frame, columns, changed }) {
         if (!own) {
           row = columns.giveRow(component, next[0]);
           own = component.parent();
-          editor.select(component);
+          editor.select(given);
         }
         columns.write(row, next);
       }
@@ -133,6 +143,7 @@ export function setupGrips({ editor, frame, columns, changed }) {
     if (!element?.getBoundingClientRect || !page) return void (cover.hidden = true);
     const can = holding ? null : gripsFor(component);
     const area = frame.getBoundingClientRect();
+    for (const toolbar of frame.querySelectorAll(".gjs-toolbar")) keepInside(toolbar, area);
     const outer = page.getBoundingClientRect();
     const zoom = outer.width / page.offsetWidth || 1;
     const box = (element.matches("section, header, footer") ? element : columns.holder(component)?.getEl() ?? element).getBoundingClientRect();

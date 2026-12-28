@@ -100,7 +100,7 @@ It makes a password, prints the address to open, and starts by itself with the s
 ### First steps
 
 1. **Make it yours.** **Branding** has your site's name, logo, favicon, colors and fonts.
-2. **Change the text.** Double-click any text on the page.
+2. **Change the text.** Double-click any text on the page. When you paste, only the words come along.
 3. **Add something.** On the **Add** tab, click a layout such as **Two columns**, and then what goes in it.
 4. **Add a page.** Select **Add** next to **Pages**. It goes in the menu too, if you leave that on.
 5. **Look at it.** **Preview** opens your site in a new tab, the way visitors see it.
@@ -185,7 +185,7 @@ The font Hanken Grotesk is copied to your site's folder when you choose it, with
 
 ### Pages
 
-**Page settings** has the page's name, address, folder and its description for search engines.
+**Page settings**, next to the page's name at the top, has its name, address, folder and its description for search engines.
 
 When you change the address, every link to that page on your site changes with it. Links from other websites don't, so think twice before you rename a page that's already published.
 
@@ -224,7 +224,13 @@ With **Tablet** or **Phone** chosen in the top bar, your changes only apply to s
 
 ### Images
 
-Drop an **Image** block on the page and choose a file. It's copied to your site's folder. Fill in **Describe it** on the **Options** tab, for people who can't see it.
+Drop an **Image** block on the page and choose a file. It's copied to your site's folder. The **Options** tab has the rest:
+
+- **Choose a picture** takes another one.
+- **Describe it** is for people who can't see it.
+- **Goes to when clicked** makes it a link, to a page or any address.
+
+JPEG and PNG pictures larger than 2400 pixels get smaller when you add them, and so do JPEGs of more than about 700 KB. That keeps your pages fast, and leaves out where a photo was taken. Your own file stays as it is. Until you choose a picture, the empty spot isn't on your website.
 
 ### Your own code
 

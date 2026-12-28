@@ -31,6 +31,8 @@ export function build(site, { clean = false } = {}) {
   const covered = /\.site-header\s*\{[^}]*position:\s*sticky/.test(site.read("styles.css"));
   const smooth = info.smooth && `<style>html{scroll-behavior:smooth${covered ? ";scroll-padding-top:80px" : ""}}@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}</style>`;
   const menu = /\bclass="[^"]*\b(?:menu-toggle|menu-folder)\b/.test(header + footer);
+  // What the editor shows for an image that nobody chose yet. Visitors would see a gray box.
+  const withoutEmpty = (html) => html.replace(/<img\b[^>]*\ssrc="data:image\/svg\+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMDAiIHZpZXdCb3g9IjAgMCAyNCAyNCIgc3R5bGU9[^>]*>/g, "");
   const files = new Map();
   const broken = [];
   const address = (slug) => (clean ? (slug === "index" ? "./" : `./${slug}`) : `${slug}.html`);
@@ -68,7 +70,7 @@ export function build(site, { clean = false } = {}) {
       "</head>",
       '<body class="site">',
       mark(links(header, "Header")),
-      links(site.read("pages", `${page.slug}.html`).trim(), page.title),
+      links(withoutEmpty(site.read("pages", `${page.slug}.html`)).trim(), page.title),
       mark(links(footer, "Footer")),
       "</body>",
       "</html>\n",

@@ -32,17 +32,17 @@
 
 <main>
   <header class="bar">
-    <div class="here"><h1 id="page-title">Loading</h1><button type="button" class="quiet" id="open-page">Page settings</button></div>
+    <div class="here"><h1 id="page-title">Loading</h1><button type="button" class="quiet icon" id="open-page" title="Page settings" aria-label="Page settings"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h7M14 6h3M3 14h3M10 14h7M12 4v4M8 12v4"/></svg></button></div>
     <div class="group" role="group" aria-label="Screen size">
-      <button type="button" data-device="desktop" aria-pressed="true">Desktop</button>
-      <button type="button" data-device="tablet" aria-pressed="false">Tablet</button>
-      <button type="button" data-device="phone" aria-pressed="false">Phone</button>
+      <button type="button" data-device="desktop" aria-pressed="true" class="icon" title="Desktop" aria-label="Desktop"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.500 4h15v9.500h-15zM7 17h6M10 13.500V17"/></svg></button>
+      <button type="button" data-device="tablet" aria-pressed="false" class="icon" title="Tablet" aria-label="Tablet"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.500 2.500h11v15h-11zM9 15h2"/></svg></button>
+      <button type="button" data-device="phone" aria-pressed="false" class="icon" title="Phone" aria-label="Phone"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 2.500h8v15H6zM9.300 15h1.400"/></svg></button>
     </div>
-    <button type="button" id="outlines" aria-pressed="true" title="Shows where every section, column and element is">Outlines</button>
+    <button type="button" id="outlines" class="icon" aria-pressed="true" title="Outlines: show where everything is" aria-label="Outlines"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6V3h3M14 3h3v3M17 14v3h-3M6 17H3v-3M7 7h6v6H7z"/></svg></button>
     <div class="actions">
       <span id="saved" role="status"></span>
-      <button type="button" class="quiet" id="undo">Undo</button>
-      <button type="button" class="quiet" id="redo">Redo</button>
+      <button type="button" class="quiet icon" id="undo" title="Undo" aria-label="Undo"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4 3 8l4 4M3 8h8.500a5 5 0 0 1 0 10H8"/></svg></button>
+      <button type="button" class="quiet icon" id="redo" title="Redo" aria-label="Redo"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m13 4 4 4-4 4M17 8H8.500a5 5 0 0 0 0 10H12"/></svg></button>
       <button type="button" id="preview">Preview</button>
       <button type="button" class="primary" id="publish">Publish</button>
     </div>

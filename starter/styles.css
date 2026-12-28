@@ -204,6 +204,10 @@ img {
   text-decoration: none;
 }
 
+.button + .button {
+  margin-left: 12px;
+}
+
 .columns {
   display: flex;
   flex-wrap: wrap;

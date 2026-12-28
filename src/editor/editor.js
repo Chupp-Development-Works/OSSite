@@ -1,7 +1,7 @@
 import { blocks } from "./blocks.js";
 import { build, readAnswer } from "./ai.js";
 import { START, WHERE, complete, contrast, firstColor, fonts, recolor } from "./brand.js";
-import { setupColumns, spanOf } from "./columns.js";
+import { setupColumns, spanOf, STEPS } from "./columns.js";
 import { setupDropdowns } from "./dropdown.js";
 import { setupGrips, TEXTS } from "./grips.js";
 import { setupOutlines } from "./outlines.js";
@@ -125,11 +125,33 @@ const { grapesjs } = window;
 const asset = (name) => ({ src: `assets/${name}`, name, type: "image" });
 const isImage = (name) => /\.(?:png|jpe?g|gif|webp|avif|svg|ico)$/.test(name);
 
+/**
+ * Photos from a phone are far larger than any screen, which makes a site slow. They get smaller
+ * here, before they're sent. That also leaves out where they were taken.
+ */
+async function shrink(file) {
+  const jpeg = file.type === "image/jpeg";
+  if (!jpeg && file.type !== "image/png") return file;
+  try {
+    const picture = await createImageBitmap(file);
+    const scale = Math.min(1, 2400 / Math.max(picture.width, picture.height));
+    if (scale === 1 && !(jpeg && file.size > 700_000)) return file;
+    const canvas = Object.assign(document.createElement("canvas"), { width: Math.round(picture.width * scale), height: Math.round(picture.height * scale) });
+    const pen = canvas.getContext("2d");
+    pen.imageSmoothingQuality = "high";
+    pen.drawImage(picture, 0, 0, canvas.width, canvas.height);
+    const smaller = await new Promise((done) => canvas.toBlob(done, file.type, 0.86));
+    return smaller && smaller.size < file.size ? new File([smaller], file.name, { type: file.type }) : file;
+  } catch {
+    return file; // The browser can't read it, so it goes along as it is.
+  }
+}
+
 async function upload(files) {
   const added = [];
   for (const file of files) {
     try {
-      const { name } = await api("POST", `assets/${encodeURIComponent(file.name)}`, new Blob([file]));
+      const { name } = await api("POST", `assets/${encodeURIComponent(file.name)}`, new Blob([await shrink(file)]));
       if (isImage(name)) added.push(asset(name));
     } catch (error) {
       notice(error.code === "too_large" ? `${file.name} is larger than 25 MB.` : error.message);
@@ -192,12 +214,10 @@ const editor = grapesjs.init({
       { name: "Layout", open: false, properties: ["display", "flex-direction", "justify-content", "align-items", "flex-wrap", "gap", "flex-grow", "position", "top", "right", "bottom", "left", "z-index", "overflow"] },
     ],
   },
+  i18n: { messages: { en: { assetManager: { addButton: "Use this address", inputPlh: "Or paste the address of an image", modalTitle: "Choose a picture", uploadTitle: "Drop pictures here, or click to choose them" }, traitManager: { traits: { attributes: { alt: { placeholder: "For people who can't see it" } } } } } } },
   assetManager: {
     assets: site.assets.filter(isImage).map(asset),
     upload: "assets",
-    uploadText: "Drop images here, or select this box to choose them",
-    addBtnText: "Use this address",
-    modalTitle: "Choose an image",
     uploadFile: (event) => upload([...(event.dataTransfer?.files ?? event.target.files)]),
   },
 });
@@ -247,13 +267,54 @@ editor.TraitManager.addType("page-link", {
   },
 });
 
+editor.TraitManager.addType("choose-picture", {
+  noLabel: true,
+  createInput: ({ component }) => element("button", "Choose a picture", { type: "button", className: "choose-picture", onclick: () => editor.runCommand("open-assets", { target: component, types: ["image"], accept: "image/*" }) }),
+});
+
+/** The link around a picture, if there's one with nothing else in it. */
+const linkAround = (picture) => {
+  const around = columns.unitOf(picture);
+  return around === picture ? null : around;
+};
+
+/** Makes a picture lead somewhere, without having to know that a link goes around it. */
+editor.TraitManager.addType("picture-link", {
+  createInput() {
+    const input = element("input", "", { type: "text", placeholder: "Nowhere" });
+    input.setAttribute("list", "page-names");
+    return input;
+  },
+  onEvent({ elInput, component }) {
+    const href = elInput.value.trim();
+    const around = linkAround(component);
+    if (href && around) return void around.addAttributes({ href });
+    if (!href && !around) return;
+    if (href) {
+      const [link] = component.parent().append(`<a href="${escapeHtml(href)}"></a>`, { at: component.index() });
+      component.move(link, { at: 0 });
+    } else {
+      component.move(around.parent(), { at: around.index() });
+      around.remove();
+    }
+    editor.select(component);
+  },
+  onUpdate({ elInput, component }) {
+    elInput.value = linkAround(component)?.getAttributes().href ?? "";
+  },
+});
+
 // "Div" says nothing to most people.
-const NAMES = [["section", "Section"], [".projects", "Projects"], [".project", "Project"], [".columns", "Columns"], [".column.card, .card", "Box"], [".column", "Column"], [".wrap", "Content"], ["h1, h2, h3, h4, h5, h6", "Heading"], ["p", "Text"], ["a.button, a.button-plain, a.button-white", "Button"], ["a", "Link"], ["img", "Image"], ["ul, ol", "List"], ["li", "List item"], ["blockquote", "Quote"], ["hr", "Line"], [".spacer", "Space"], ["nav", "Menu"], ["div", "Box"], ["span, strong, em, b, i, small", "Words"]];
+const NAMES = [[".projects", "Projects"], [".project", "Project"], [".columns", "Columns"], [".column.card, .card", "Box"], [".column", "Column"], [".wrap", "Content"], ["h1, h2, h3, h4, h5, h6", "Heading"], ["p", "Text"], ["a.button, a.button-plain, a.button-white", "Button"], ["a", "Link"], ["img", "Image"], ["ul, ol", "List"], ["li", "List item"], ["blockquote", "Quote"], ["hr", "Line"], [".spacer", "Space"], ["nav", "Menu"], ["div", "Box"], ["span, strong, em, b, i, small", "Words"]];
 const { prototype } = editor.Components.Component;
 const ownName = prototype.getName;
 prototype.getName = function getName(...given) {
   const element = this.getEl?.();
   if (this.get("custom-name") || element?.nodeType !== 1) return ownName.apply(this, given);
+  if (element.matches("section")) {
+    const words = element.querySelector("h1, h2, h3")?.textContent.replace(/\s+/g, " ").trim();
+    return words ? `Section: ${words.length > 26 ? `${words.slice(0, 24).trim()}...` : words}` : "Section";
+  }
   return NAMES.find(([selector]) => element.matches(selector))?.[1] ?? ownName.apply(this, given);
 };
 
@@ -271,11 +332,15 @@ editor.Components.addType("link", {
 // A section only goes between other sections. Wherever it's let go, it lands in the nearest gap.
 editor.Components.addType("page-section", {
   isComponent: (el) => el.tagName === "SECTION" && { type: "page-section" },
-  model: { defaults: { tagName: "section", name: "Section", traits: [{ type: "place-name", name: "place", label: "Name, for links to it" }], draggable: (_, target) => target === parts.page } },
+  model: { defaults: { tagName: "section", name: "Section", badgable: false, traits: [{ type: "place-name", name: "place", label: "Name, for links to it" }], draggable: (_, target) => target === parts.page } },
 });
 
 editor.Components.addType("image", {
-  model: { defaults: { traits: [{ type: "text", name: "alt", label: "Describe it", placeholder: "For people who can't see it" }] } },
+  model: { defaults: { traits: [
+    { type: "choose-picture", name: "picture", label: false },
+    { type: "text", name: "alt", label: "Describe it", placeholder: "For people who can't see it" },
+    { type: "picture-link", name: "opens", label: "Goes to when clicked" },
+  ] } },
 });
 
 const YOUTUBE = /(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/))([\w-]{11})/;
@@ -441,6 +506,13 @@ function addBlock(block, { at: given } = {}) {
       }
     } else place = pieces().findLast((one) => one.get("tagName") === "section") ?? parts.page;
     // Only columns go in a row, so other things go under it.
+    const inside = place.components().models.find((one) => one.getClasses?.().includes("wrap"));
+    const row = [place, at === undefined && inside].find((one) => one && ["wrap", "columns"].every((name) => one.getClasses().includes(name)));
+    if (row) {
+      const [added] = parts.page.append(content);
+      columns.place(added, { kind: "row", wrap: row, before: null, place: { start: 1, span: STEPS } });
+      return finish(block, added);
+    }
     if (place.getClasses().includes("columns") && place.parent()) {
       at = place.index() + 1;
       place = place.parent();
@@ -451,6 +523,12 @@ function addBlock(block, { at: given } = {}) {
   }
   const [added] = place.append(content, at === undefined ? {} : { at });
   giveSection(added);
+  finish(block, added);
+}
+
+/** Shows what was just added, and asks for what it needs. */
+function finish(block, added) {
+  roomBetweenButtons();
   editor.select(added);
   editor.Canvas.scrollTo(added, { behavior: "smooth", block: "nearest" });
   if (block.get("activate")) editor.runCommand("open-assets", { target: added, types: ["image"], accept: "image/*" });
@@ -501,15 +579,19 @@ editor.on("block:drag:stop", (component, block) => {
 
 // The same for what's on the page already.
 let old = null;
+let dragged = null;
 editor.on("component:drag:start", ({ target }) => {
   const it = [target].flat()[0];
-  old = it && columns.remember(it);
-  if (it?.getEl()?.matches?.("main *:not(section, .wrap, .columns)")) columns.start({ source: it });
+  // A picture takes the link around it along.
+  dragged = it && columns.unitOf(it);
+  old = it && columns.remember(dragged);
+  if (it?.getEl()?.matches?.("main *:not(section, .wrap, .columns)")) columns.start({ source: dragged });
 });
 editor.on("component:drag:end", ({ target }) => {
   const it = [target].flat()[0];
   const spot = columns.stop();
-  if (spot && it) columns.place(it, spot, old);
+  if (it && dragged && dragged !== it) it.move(dragged, { at: 0 });
+  if (spot && it) columns.place(dragged ?? it, spot, old);
   else if (it?.parent()) giveSection(it);
   old = null;
 });
@@ -965,10 +1047,18 @@ let seen;
 const state = () => ({ ...current(), colors: site.colors });
 const alike = (a, b) => ["header", "page", "footer", "css"].every((part) => a[part] === b[part]) && JSON.stringify(a.colors) === JSON.stringify(b.colors);
 
+/** Two buttons side by side would touch. Sites from before 0.8.0 don't have this style yet. */
+function roomBetweenButtons() {
+  const name = ".button + .button";
+  if (!parts.page.getEl()?.querySelector(name) || rules().some((rule) => rule.selectorsToString().replace(/\s*\+\s*/, " + ") === name)) return;
+  editor.Css.addRules(`${name} { margin-left: 12px; }`);
+}
+
 /** Puts what changed since the last time on the timeline. */
 function note() {
   clearTimeout(noting);
   if (!last) return;
+  roomBetweenButtons();
   const now = state();
   if (!alike(seen, now)) {
     timeline.add(slug, seen, now);
@@ -979,7 +1069,8 @@ function note() {
     const button = $(`#${way}`);
     button.disabled = !next;
     const page = next && next.slug !== slug && site.pages.find((one) => one.slug === next.slug);
-    button.title = page ? `The change is on ${page.title}` : "";
+    const name = way === "undo" ? "Undo" : "Redo";
+    button.title = page ? `${name}, on ${page.title}` : name;
   }
 }
 
@@ -1114,6 +1205,14 @@ editor.onReady(async () => {
   }
   showOutlines();
   fit();
+  // Only the words come along. The other page's fonts, colors and headings would break this one.
+  editor.Canvas.getDocument().addEventListener("paste", (event) => {
+    if (!event.target.closest?.("[contenteditable=true]")) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const words = event.clipboardData.getData("text/plain").trim();
+    editor.Canvas.getDocument().execCommand("insertHTML", false, escapeHtml(words).replace(/\r?\n(?:\r?\n)*/g, "<br>"));
+  }, true);
   editor.Canvas.getDocument().addEventListener("click", ({ target }) => {
     const empty = target.closest?.("[data-empty]");
     if (empty) return bringBack(empty === parts.header.getEl() ? "header" : "footer");
@@ -1246,6 +1345,11 @@ for (const button of document.querySelectorAll("[data-device]")) {
     for (const other of document.querySelectorAll("[data-device]")) other.setAttribute("aria-pressed", String(other === button));
   };
 }
+// The window for choosing a picture is GrapesJS's own, which only closes with its cross.
+document.addEventListener("keydown", ({ key }) => {
+  if (key === "Escape" && editor.Modal.isOpen()) editor.Modal.close();
+});
+
 $("#undo").onclick = () => step("undo");
 $("#redo").onclick = () => step("redo");
 

@@ -3,6 +3,17 @@
 Copies of OSSite read this file to see if there's a newer version. Add each version at the top, with
 the same number as in `package.json`.
 
+## 0.8.0
+
+- Pictures: choose another one or let it lead somewhere on the **Options** tab, in a new window for choosing them
+- Large photos get smaller when you add them, so pages load faster, and where they were taken is left out
+- Pasting only takes the words, not another page's fonts and colors
+- The top bar fits on one row, and toolbars stay on the screen
+- **Layers** shows the name of each section
+- Fixed: something added to a section with columns got squeezed in beside them
+- Fixed: a picture you didn't choose yet showed up on your website as a gray box
+- Fixed: two buttons next to each other touched
+
 ## 0.7.0
 
 - An AI can build sections, pages or a whole site from what you tell it, with your own account at Claude or OpenAI, or with one at home
