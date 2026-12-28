@@ -628,6 +628,10 @@ editor.on("component:selected", (component) => {
   const fixed = Object.values(parts).includes(component);
   const own = fixed ? [] : tools.filter((one) => typeof one.command === "string" || !inPage).map((one) => ({ ...one, named: true, attributes: { ...one.attributes, title: TOOLS[one.command] ?? "Select what it's in" } }));
   const more = [];
+  if (component === parts.header) {
+    const locked = isLocked();
+    more.push(tool("lock-header", locked ? "Unlock it, so it scrolls away" : "Lock it at the top while scrolling", arrow(locked ? "M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3" : "M6 11h12v9H6zM8.500 11V7a3.500 3.500 0 0 1 6.800-1.200")), tool("edit-menu", "Edit the menu", arrow("M5 7h14M5 12h14M5 17h8")));
+  }
   if (inPage) {
     more.push(tool("section-up", "Move up", arrow("M12 19V5M6 11l6-6 6 6")), tool("section-down", "Move down", arrow("M12 5v14M6 13l6 6 6-6")),
       tool("section-below", "Add a section below", arrow("M12 5v14M5 12h14")), tool("section-keep", "Save to use again", arrow("M7 4h10v16l-5-4-5 4z")));
@@ -637,6 +641,19 @@ editor.on("component:selected", (component) => {
   if (element.matches(TEXTS)) more.push(tool("text-smaller", "Smaller text", '<b class="less">A</b>'), tool("text-bigger", "Bigger text", "<b>A</b>"));
   component.set("toolbar", [...more, ...own]);
 });
+
+editor.Commands.add("edit-menu", () => $("#open-menu").click());
+editor.Commands.add("lock-header", () => {
+  lockHeader(!isLocked());
+  headerChanged();
+});
+/** Shows the lock the way it is now, in the toolbar and on the Style tab. */
+function headerChanged() {
+  editor.select();
+  parts.header.unset("toolbar");
+  parts.header.initToolbar();
+  editor.select(parts.header);
+}
 
 // Sizes, right on the page
 
@@ -945,6 +962,15 @@ function drawQuick() {
       input.setAttribute("aria-label", "Another color");
       own.append(input);
       row.append(own);
+    } else if (one.lock) {
+      if (selected !== parts.header) return "";
+      for (const [name, on] of [["Scrolls away", false], ["Locked at the top", true]]) {
+        add(name, isLocked() === on, {});
+        row.lastElementChild.onclick = () => {
+          lockHeader(on);
+          headerChanged();
+        };
+      }
     } else if (one.inside) {
       const inner = selected.components().models.find((part) => part.getEl()?.matches?.(one.inside));
       if (!inner) return "";
@@ -1729,6 +1755,22 @@ function readMenu() {
   return read(menuNav()?.components().models ?? []);
 }
 
+const isLocked = () => editor.Css.getRule(".site-header")?.getStyle().position === "sticky";
+
+/** Keeps the header at the top while the page scrolls under it, or lets it go along again. */
+function lockHeader(on) {
+  const header = editor.Css.getRule(".site-header") ?? editor.Css.setRule(".site-header", {});
+  const { position, top, "z-index": layer, ...style } = header.getStyle();
+  // Without a background, the page would show through.
+  header.setStyle(on ? { ...style, position: "sticky", top: "0px", "z-index": "50", "background-color": style["background-color"] || colors().background } : style);
+  // A long menu on a phone has to scroll by itself then, since the header doesn't move.
+  const phone = { atRuleType: "media", atRuleParams: "(max-width: 760px)" };
+  const menu = editor.Css.getRule(".menu-open .site-menu", phone);
+  const { "max-height": _, "overflow-y": __, "flex-wrap": ___, ...rest } = menu?.getStyle() ?? {};
+  if (on) editor.Css.setRule(".menu-open .site-menu", { ...rest, "max-height": "calc(100dvh - 96px)", "overflow-y": "auto", "flex-wrap": "nowrap" }, phone);
+  else menu?.setStyle(rest);
+}
+
 function writeMenu(items, { fold, place, stick, height }) {
   const link = ({ label, href, button, target }) => `<a href="${escapeHtml(href)}"${button ? ' class="button menu-button"' : ""}${target ? ` target="${escapeHtml(target)}"` : ""}>${escapeHtml(label)}</a>`;
   const html = items.map((item) => (item.kind === "other" ? item.html : item.kind === "link" ? link(item)
@@ -1743,8 +1785,8 @@ function writeMenu(items, { fold, place, stick, height }) {
   if (!fold) toggle?.remove();
   // Only on wide screens: on phones, the button always goes to the right.
   const header = editor.Css.getRule(".site-header") ?? editor.Css.setRule(".site-header", {});
-  const { position, top, "z-index": layer, ...style } = header.getStyle();
-  header.setStyle({ ...style, "justify-content": place === "center" ? "flex-start" : place, ...(stick ? { position: "sticky", top: "0px", "z-index": "50", "background-color": style["background-color"] || colors().background } : {}) });
+  header.setStyle({ ...header.getStyle(), "justify-content": place === "center" ? "flex-start" : place });
+  lockHeader(Boolean(stick));
   const phone = { atRuleType: "media", atRuleParams: "(max-width: 760px)" };
   if (place !== "space-between") editor.Css.setRule(".site-header", { "justify-content": "space-between" }, phone);
   const menu = editor.Css.getRule(".site-menu") ?? editor.Css.setRule(".site-menu", {});

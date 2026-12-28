@@ -177,7 +177,7 @@ The home page always has the address `index`. A page with the address `404` is s
 
 ### Menu
 
-**Menu** has the links at the top of every page. You can add links and dropdowns, put them in order, and show one as a button. The menu can also stay at the top while people scroll.
+**Menu** has the links at the top of every page. You can add links and dropdowns, put them in order, and show one as a button. To keep the whole header in place while people scroll, select the header and use the lock in its toolbar.
 
 On phones, the menu folds behind a button. If your site is from before version 0.3, open **Menu** and select **Save** once to get that.
 

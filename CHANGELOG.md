@@ -3,6 +3,11 @@
 Copies of OSSite read this file to see if there's a newer version. Add each version at the top, with
 the same number as in `package.json`.
 
+## 0.9.1
+
+- Lock the header at the top with one click: select it and use the lock in its toolbar
+- A long menu on a phone scrolls by itself when the header is locked
+
 ## 0.9.0
 
 - Removed the AI tab. What it made stays on your pages. If you had connected one, delete `data/ai.json`, which has your key in it.

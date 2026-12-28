@@ -9,6 +9,8 @@ const TEXT = "h1, h2, h3, h4, h5, h6, p, a, li, ul, ol, blockquote, summary, spa
 const BOX = "section, div, header, footer, details";
 
 export const quick = [
+  // Only the header of the site has this one.
+  { label: "While scrolling", for: "header", lock: true },
   { label: "Text size", for: "h1, h2, h3, h4, h5, h6, p, a, li, ul, ol, blockquote, summary, span", steps: steps("font-size", { S: "16px", M: "20px", L: "28px", XL: "clamp(32px, 5vw, 48px)", XXL: "clamp(40px, 7vw, 72px)" }) },
   { label: "Weight", for: "h1, h2, h3, h4, h5, h6, p, a, li, ul, ol, blockquote, summary, span", steps: steps("font-weight", { Light: "300", Normal: "400", Bold: "700" }) },
   { label: "Line up", for: TEXT, steps: steps("text-align", { Left: "left", Middle: "center", Right: "right" }) },
