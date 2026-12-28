@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fromBoxes, toBoxes } from "./code.js";
 import { SiteError } from "./errors.js";
-import { addMenuLink, linksTo, removeMenuLinks, renameLinks } from "./links.js";
+import { addMenuLink, escapeHtml, linksTo, removeMenuLinks, renameLinks, unescapeHtml } from "./links.js";
 import { templates } from "./templates.js";
 import { tidyCss, tidyHtml } from "./tidy.js";
 
@@ -173,16 +173,16 @@ export class Site {
     return { revision: this.revision(next) };
   }
 
-  addPage({ title, slug, menu, folder = "", template = "blank" }) {
+  addPage({ title, slug, menu, folder = "", template = "blank", html }) {
     const info = this.info();
     const name = line(title, "The page's name", 120);
     if (!name) throw new SiteError("Give the page a name.");
-    if (!Object.hasOwn(templates, template)) throw new SiteError("Choose what the page starts with.");
+    if (html === undefined && !Object.hasOwn(templates, template)) throw new SiteError("Choose what the page starts with.");
     checkSlug(slug);
     if (info.pages.some((page) => page.slug === slug)) throw new SiteError("There's already a page with that address.", 409, "taken");
     const heading = name.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
     const group = line(folder, "The folder", 60);
-    this.write(["pages", `${slug}.html`], `<main>\n${templates[template](heading)}\n</main>\n`);
+    this.write(["pages", `${slug}.html`], html === undefined ? `<main>\n${templates[template](heading)}\n</main>\n` : tidyHtml(fromBoxes(text(html, "The page", 5e6))));
     this.writeInfo({ ...info, pages: [...info.pages, { slug, title: name, description: "", folder: group }] });
     if (menu) this.write(["blocks", "header.html"], addMenuLink(this.read("blocks", "header.html"), slug, name, group));
     return { slug };
@@ -261,6 +261,37 @@ export class Site {
     for (const [file, value, name] of [["custom.css", body.css, "Your CSS"], ["head.html", body.head, "The code for every page"]]) {
       if (text(value, name, 1e6) !== this.readOptional(file)) this.write([file], value);
     }
+  }
+
+  // Sections that someone kept to use again. Each is a file, with its name on the first line.
+
+  saved() {
+    const folder = this.path("saved");
+    if (!existsSync(folder)) return [];
+    return readdirSync(folder).filter((file) => /^[a-z0-9-]+\.html$/.test(file)).sort().map((file) => {
+      const [first, ...rest] = this.read("saved", file).split("\n");
+      const id = file.slice(0, -5);
+      const name = /^<!-- (.*) -->$/.exec(first)?.[1];
+      return { id, name: name ? unescapeHtml(name) : id, html: toBoxes((name ? rest : [first, ...rest]).join("\n")).trim() };
+    });
+  }
+
+  keep({ name, html }) {
+    const label = line(name, "The name", 60);
+    if (!label) throw new SiteError("Give it a name.");
+    const base = label.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+    const stem = isSlug(base) ? base : "section";
+    let id = stem;
+    for (let i = 2; existsSync(this.path("saved", `${id}.html`)); i++) id = `${stem}-${i}`;
+    // Two dashes would end the comment that holds the name.
+    this.write(["saved", `${id}.html`], `<!-- ${escapeHtml(label).replace(/--+/g, "-")} -->\n${tidyHtml(fromBoxes(text(html, "The section", 2e6)))}`);
+    return this.saved();
+  }
+
+  forget(id) {
+    if (!isSlug(id)) throw new SiteError("That isn't there any more.", 404, "missing_file");
+    rmSync(this.path("saved", `${id}.html`), { force: true });
+    return this.saved();
   }
 
   // Images and other files

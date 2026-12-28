@@ -1,3 +1,4 @@
+import { projectsBlock } from "./projects.js";
 import { sections } from "./sections.js";
 
 /** The blocks on the Add tab. Their looks come from styles.css in the site's own folder. */
@@ -38,6 +39,7 @@ export const blocks = [
     ["image", "Image", icon('<rect x="8" y="5" width="32" height="22" rx="3"/><path d="m10 24 9-9 6 6 4-4 9 8"/><circle cx="31" cy="11" r="2"/>'), { type: "image" }],
     ["video", "YouTube video", icon('<rect x="8" y="5" width="32" height="22" rx="3"/><path d="m21 11 8 5-8 5z" fill="currentColor"/>'), { type: "embed" }],
     ["list", "List", icon('<path d="M17 9h22M17 16h22M17 23h22"/><path d="M9 9h.1M9 16h.1M9 23h.1" stroke-width="4"/>'), "<ul><li>First thing</li><li>Second thing</li><li>Third thing</li></ul>"],
+    ["projects", "Projects", icon('<rect x="4" y="5" width="11" height="22" rx="2"/><rect x="18.500" y="5" width="11" height="22" rx="2"/><rect x="33" y="5" width="11" height="22" rx="2"/><path d="M4 15h11M18.500 15h11M33 15h11"/>'), section(projectsBlock)],
     ["quote", "Quote", icon('<path d="M9 7v18" stroke-width="4"/><path d="M17 10h22M17 16h22M17 22h13"/>'), '<blockquote class="quote">What someone said about you.</blockquote>'],
     ["code", "Custom code", icon('<path d="m17 9-8 7 8 7M31 9l8 7-8 7M27 6l-6 20"/>'), { type: "code" }],
   ]],

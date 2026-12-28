@@ -195,3 +195,32 @@
 /* @menu-button */
 .site-menu a.menu-button { margin: -4px 0 -4px 0; padding: 9px 20px 9px 20px; color: #ffffff; }
 .site-menu a.menu-button:hover { color: #ffffff; text-decoration: none; opacity: 0.88; }
+
+/* @projects */
+.projects { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; }
+.project { position: relative; display: flex; flex-direction: column; overflow: hidden; border: 1px solid #dfe4ec; border-radius: 20px; background-color: #ffffff; }
+.project:hover { box-shadow: 0 24px 50px -28px #0d152680; }
+.project-picture { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+.project-cover { display: grid; place-items: center; width: 100%; aspect-ratio: 16 / 9; background-color: #0d1526; background-image: radial-gradient(80% 130% at 100% 0%, #2456c4d9 0%, #2456c400 75%), radial-gradient(60% 110% at 0% 100%, #12a594b3 0%, #12a59400 75%); color: #fefefe; font-size: 46px; font-weight: 700; letter-spacing: -0.02em; }
+.project-body { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: 12px; padding: 26px 26px 26px 26px; }
+.project h3 { margin: 0; font-size: 22px; letter-spacing: -0.015em; overflow-wrap: anywhere; }
+.project-text { margin: 0; color: #56617a; font-size: 17px; }
+.project-status { margin: 0; padding: 3px 12px 3px 12px; border-radius: 999px; background-color: #12a59426; color: #1b2330; font-size: 14px; font-weight: 600; }
+.project-tags { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding: 0; list-style: none; color: #56617a; font-size: 15px; }
+.project-links { display: flex; gap: 20px; margin: auto 0 0 0; padding: 8px 0 0 0; }
+.project-links a { font-weight: 600; text-decoration: none; }
+.project-links a:hover { text-decoration: underline; }
+.project-link::after { position: absolute; top: 0; right: 0; bottom: 0; left: 0; content: ""; }
+.project-code { position: relative; z-index: 1; }
+@media (max-width: 900px) { .projects { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .projects { grid-template-columns: 1fr; } }
+
+/* @projects-wide */
+.projects-wide { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 600px) { .projects-wide { grid-template-columns: 1fr; } }
+
+/* @projects-list */
+.projects-list { grid-template-columns: 1fr; gap: 20px; }
+.projects-list .project { flex-direction: row; }
+.projects-list .project-picture, .projects-list .project-cover { width: 30%; min-height: 100%; aspect-ratio: auto; }
+@media (max-width: 600px) { .projects-list { grid-template-columns: 1fr; } .projects-list .project { flex-direction: column; } .projects-list .project-picture, .projects-list .project-cover { width: 100%; aspect-ratio: 16 / 9; } }

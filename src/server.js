@@ -7,6 +7,7 @@ import { build, contentType, exportSite } from "./build.js";
 import { fromBoxes, toBoxes } from "./code.js";
 import { Connection } from "./connection.js";
 import { SiteError } from "./errors.js";
+import { githubProjects } from "./github.js";
 import { publish } from "./publish.js";
 import { signInPage } from "./sign-in.js";
 import { MAX_ASSET } from "./store.js";
@@ -21,7 +22,10 @@ const EDITOR_FILES = {
   "/editor/editor.js": "./editor/editor.js",
   "/editor/blocks.js": "./editor/blocks.js",
   "/editor/brand.js": "./editor/brand.js",
+  "/editor/grips.js": "./editor/grips.js",
+  "/editor/projects.js": "./editor/projects.js",
   "/editor/quick.js": "./editor/quick.js",
+  "/editor/timeline.js": "./editor/timeline.js",
   "/editor/sections.js": "./editor/sections.js",
   "/editor/sections.css": "./editor/sections.css",
   "/editor/product.webp": "./editor/designs/product.webp",
@@ -133,6 +137,7 @@ export function createApp({ site, hosts = [], password = "", data = "", endpoint
     return {
       name, icon, colors, project, pages, version, templates: Object.keys(templates), previewBase, folder: site.root,
       assets: site.assets(),
+      saved: site.saved(),
       publishing: connection.summary(),
       person: { method: person.method, name: person.email || person.name || "" },
     };
@@ -154,6 +159,9 @@ export function createApp({ site, hosts = [], password = "", data = "", endpoint
       case "POST assets/:name": return { name: site.addAsset(name, await readBody(request, MAX_ASSET)) };
       case "DELETE assets/:name": return site.deleteAsset(name), {};
       // Shows a script as text in the box where someone edits HTML, and turns it back after.
+      case "POST github": return { projects: await githubProjects((await readJson(request)).name, endpoints.github) };
+      case "POST saved": return { saved: site.keep(await readJson(request)) };
+      case "DELETE saved/:name": return { saved: site.forget(name) };
       case "POST font": return site.addFont(), {};
       case "POST html/:name": {
         const { html } = await readJson(request);

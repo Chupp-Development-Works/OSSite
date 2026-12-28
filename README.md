@@ -27,6 +27,9 @@ Your site is a plain folder of files. You can read it, change it by hand, keep i
 ## What it does
 
 - Gives you layouts and elements to build your own pages from, and finished sections if you want them
+- Lists your projects, typed in by hand or brought in from GitHub
+- Lets you drag the edge of columns, pictures and sections to size them
+- Saves your own sections, to use them again on other pages
 - Makes menus with dropdowns, which fold behind a button on phones
 - Builds sites with as many pages as you like, by clicking or dragging blocks
 - Changes your logo, colors and fonts for the whole site in one place
@@ -38,7 +41,7 @@ Your site is a plain folder of files. You can read it, change it by hand, keep i
 - Exports a finished site that works on any web host
 - Publishes to Cloudflare Pages with one button
 - Lets people sign in with Cloudflare, Google, Discord or a password
-- Loads nothing from the internet, and sends nothing about you or your site to anyone
+- Loads nothing from the internet, and sends nothing about you or your site to anyone. It only asks GitHub for projects when you tell it to.
 
 ## Install
 
@@ -111,6 +114,8 @@ It makes a password, prints the address to open, and starts by itself with the s
 
 Changes are saved within a second. The top bar says **Saved** when they are.
 
+**Undo** has one memory for the whole site, with the last 200 changes. If the last one was on another page, **Undo** opens that page and takes it back there. It starts over when you load OSSite again.
+
 ### Build a page
 
 A page is made of sections, one under the other. Each has a layout with one or more columns.
@@ -123,9 +128,25 @@ Select a section to move it up or down, copy it, or add an empty one below it.
 
 If you'd rather start from something finished, open **Ready-made** at the bottom of the **Add** tab. **Ready-made pages**, under it, fills a whole page. The words, numbers and prices in them are only examples, so replace all of them before you publish.
 
+### Sizes
+
+Select something, and drag the handle on its edge. Columns have one between them, pictures and boxes have one for their width, and sections have one for the room in them. For text, the toolbar has a small and a big **A**. What you change on a wide screen gets a fitting size on phones.
+
+**Branding** has sizes for the whole site: the text, how wide pages are, and how round buttons are. **Menu** has how tall the header is.
+
+### Projects
+
+The **Projects** block lists what you've made, as cards, wide rows or a short list. To fill it, type your name on GitHub and select **Get projects**, or add them one by one. Only public projects that aren't forks come in. Select the list and **Edit the projects** in its toolbar to change it later.
+
+Projects from GitHub are copied to your page once. When something changes on GitHub, get them again or change it by hand. Ones that are in the list already are left alone.
+
+### Use your own sections again
+
+Select a section and **Save to use again** in its toolbar. It's then on the **Add** tab, under **Saved**. To start a whole page from another, choose the page under **A copy of** when you add one. A copy is separate, so changing it leaves the first one alone.
+
 ### Branding
 
-**Branding** has your site's name, logo, favicon, colors and fonts. The favicon is the small icon in the browser tab. The colors apply to every page. Pick a set, or choose your own five, and the rest are mixed from them.
+**Branding** has your site's name, logo, favicon, colors, fonts and sizes. The favicon is the small icon in the browser tab. The colors apply to every page. Pick a set, or choose your own five, and the rest are mixed from them.
 
 The font Hanken Grotesk is copied to your site's folder when you choose it, with its license. The other fonts are ones that visitors already have, so nothing is loaded from another website.
 
@@ -149,9 +170,13 @@ On phones, the menu folds behind a button. If your site is from before version 0
 
 They're on every page, and changing them on one page changes them on all of them. The menu shows visitors which page they're on.
 
+If you delete everything in one of them, the editor shows where it was. Click there to bring the standard one back.
+
 ### Styles
 
 Select something on the page and open the **Style** tab. It has simple choices, such as sizes from S to XXL, your site's colors, and how much room there is around it.
+
+**Background style** puts a fade, a glow, dots or a picture behind a section or a box. To give the whole site one, select **Whole site** on the **Layers** tab first.
 
 At the top, choose what your changes apply to:
 
@@ -184,6 +209,7 @@ Code never runs in the editor, so a script can't break it or touch your files. I
 | `styles.css` | The styles from the **Style** tab |
 | `custom.css`, `head.html` | Your own CSS, and the code for every page |
 | `assets/` | Images and other files |
+| `saved/` | Sections you saved to use again |
 | `export/` | The finished site, after you export it |
 
 You can edit any of these by hand. If a page is open in the editor at the same time, load it again to see your change. The editor rewrites `styles.css` and drops comments from it, so keep hand-written CSS in `custom.css`.

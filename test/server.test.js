@@ -373,3 +373,26 @@ test("a new password signs out the others, and switching sign-in off keeps other
   assert.equal((await app.ask("/")).status, 200);
   assert.equal((await app.ask("/", { headers: { host: "evil.example" } })).status, 403);
 });
+
+test("projects come from GitHub, without forks and private ones", async (t) => {
+  let asked;
+  let status = 200;
+  const github = createServer((request, response) => {
+    asked = request.url;
+    response.writeHead(status, { "content-type": "application/json" });
+    response.end(JSON.stringify([
+      { name: "Lamp", description: "Lights up.", html_url: "https://github.com/me/Lamp", homepage: "javascript:alert(1)", language: "C", topics: ["light", "C"] },
+      { name: "Fork", html_url: "https://github.com/me/Fork", fork: true },
+      { name: "Secret", html_url: "https://github.com/me/Secret", private: true },
+    ]));
+  });
+  const port = await listen(github);
+  t.after(() => github.close());
+  const { api } = await start(t, { endpoints: { github: `http://127.0.0.1:${port}` } });
+  const { projects } = (await api("POST", "github", { name: "https://github.com/me/Lamp" })).json();
+  assert.match(asked, /^\/users\/me\/repos\?/);
+  assert.deepEqual(projects, [{ name: "Lamp", text: "Lights up.", link: "", code: "https://github.com/me/Lamp", picture: "", tags: ["C", "light"], status: "" }]);
+  assert.equal((await api("POST", "github", { name: "../../orgs" })).status, 400);
+  status = 404;
+  assert.equal((await api("POST", "github", { name: "nobody" })).status, 404);
+});

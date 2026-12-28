@@ -302,3 +302,24 @@ test("pages in a folder go in a dropdown of the menu", (t) => {
   site.updatePage("hidden", { title: "Hidden", description: "", folder: "X" });
   assert.doesNotMatch(header(), /hidden\.html/, "a page that isn't in the menu stays out");
 });
+
+test("sections can be saved, and stay out of the website", (t) => {
+  const { site, folder } = newSite(t);
+  const saved = site.keep({ name: "Prices <2027>", html: '<section class="section">Kept</section>' });
+  const list = Array.isArray(saved) ? saved : site.saved();
+  assert.equal(list[0].name, "Prices <2027>");
+  assert.match(list[0].html, /Kept/);
+  site.keep({ name: "Prices <2027>", html: "<section>Second</section>" });
+  assert.equal(site.saved().length, 2);
+  assert.ok(![...build(site).files.keys()].some((name) => name.includes("saved")));
+  for (const { id } of site.saved()) site.forget(id);
+  assert.deepEqual(site.saved(), []);
+  assert.throws(() => site.forget("../site"));
+  assert.ok(existsSync(join(folder, "site.json")));
+});
+
+test("a page can start as a copy", (t) => {
+  const { site } = newSite(t);
+  site.addPage({ title: "Copy", slug: "copy", folder: "", menu: true, html: "<main><h1>Copied</h1></main>" });
+  assert.match(site.open("copy").page, /Copied/);
+});

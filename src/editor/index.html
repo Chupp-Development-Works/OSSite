@@ -78,7 +78,7 @@
   <label>Name<input name="title" required maxlength="120" autocomplete="off"></label>
   <label>Address<span class="address"><input name="slug" required maxlength="60" pattern="[a-z0-9]([a-z0-9\-]*[a-z0-9])?" autocomplete="off" spellcheck="false"><span>.html</span></span></label>
   <label>Folder<input name="folder" maxlength="60" list="folder-names" placeholder="None" autocomplete="off"><small>Pages in a folder go together in the list, and in a dropdown in the menu.</small></label>
-  <label>Start with<select name="template"><option value="blank">An empty page</option><option value="about">About you</option><option value="services">What you offer</option><option value="questions">Questions and answers</option><option value="contact">How to reach you</option></select></label>
+  <label>Start with<select name="template"><option value="blank">An empty page</option><option value="about">About you</option><option value="projects">Your projects</option><option value="services">What you offer</option><option value="questions">Questions and answers</option><option value="contact">How to reach you</option><optgroup label="A copy of" id="copies"></optgroup></select></label>
   <label class="check"><input type="checkbox" name="menu" checked>Add it to the menu in the header</label>
   <p class="error" role="alert"></p>
   <div class="buttons"><button type="button" data-close>Cancel</button><button class="primary">Add page</button></div>
@@ -122,7 +122,29 @@
     <label>Where it goes<select name="place"><option value="space-between">On the right</option><option value="center">In the middle</option><option value="flex-start">Next to the name</option></select></label>
     <label>While scrolling<select name="stick"><option value="">It scrolls away</option><option value="sticky">It stays at the top</option></select></label>
   </div>
+  <label>Height of the header<select name="height"><option value="12px">Low</option><option value="26px">Normal</option><option value="44px">High</option></select></label>
   <label class="check"><input type="checkbox" name="fold">Fold it behind a button on phones</label>
+  <p class="error" role="alert"></p>
+  <div class="buttons"><button type="button" data-close>Cancel</button><button class="primary">Save</button></div>
+</form></dialog>
+
+<dialog id="dialog-projects" class="wide"><form method="dialog">
+  <h2>Your projects</h2>
+  <div class="from-github"><label>Get them from GitHub<input id="github-name" placeholder="Your name or organization on GitHub" autocomplete="off" spellcheck="false"></label><button type="button" id="github-get">Get projects</button></div>
+  <p class="advice" role="status"></p>
+  <ul id="project-items"></ul>
+  <div class="row"><button type="button" id="add-project">Add a project</button></div>
+  <div class="pair even">
+    <label>Show them as<select name="shape"><option value="cards">Cards, three across</option><option value="wide">Big cards, two across</option><option value="list">A list</option></select></label>
+    <label class="check"><input type="checkbox" name="pictures">Show pictures</label>
+  </div>
+  <p class="error" role="alert"></p>
+  <div class="buttons"><button type="button" data-close>Cancel</button><button class="primary">Save</button></div>
+</form></dialog>
+
+<dialog id="dialog-keep"><form method="dialog">
+  <h2>Save this section</h2>
+  <label>Name<input name="name" required maxlength="60" autocomplete="off"><small>You'll find it under Saved on the Add tab, on every page of this site.</small></label>
   <p class="error" role="alert"></p>
   <div class="buttons"><button type="button" data-close>Cancel</button><button class="primary">Save</button></div>
 </form></dialog>
@@ -146,6 +168,11 @@
   <div class="pair even">
     <label>Font<select name="font"></select></label>
     <label>Font for headings<select name="headings"></select></label>
+  </div>
+  <div class="triple">
+    <label>Text size<select name="textSize"><option value="16px">Small</option><option value="18px">Normal</option><option value="20px">Large</option><option value="22px">Extra large</option></select></label>
+    <label>Page width<select name="width"><option value="860px">Narrow</option><option value="1080px">Normal</option><option value="1280px">Wide</option><option value="1560px">Extra wide</option></select></label>
+    <label>Buttons<select name="corners"><option value="0px">Square</option><option value="8px">Soft</option><option value="16px">Round</option><option value="999px">Pill</option></select></label>
   </div>
   <div class="sample"><strong>A heading</strong><p>This is how your site reads, with <span>a link</span> in it.</p><b>A button</b></div>
   <p class="advice" role="status"></p>

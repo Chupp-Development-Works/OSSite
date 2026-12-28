@@ -1,11 +1,14 @@
 import { blocks } from "./blocks.js";
 import { START, WHERE, complete, contrast, firstColor, fonts, recolor } from "./brand.js";
-import { quick } from "./quick.js";
+import { setupGrips, TEXTS } from "./grips.js";
+import { projectHtml, readProject, SHAPES } from "./projects.js";
+import { fillName, fills, pictureFill, quick } from "./quick.js";
 import { designs, looks, sections } from "./sections.js";
+import { Timeline } from "./timeline.js";
 
 const $ = (selector) => document.querySelector(selector);
 const token = $('meta[name="ossite-page"]').content;
-const slug = new URLSearchParams(location.search).get("page") || "index";
+let slug = new URLSearchParams(location.search).get("page") || "index";
 
 class ApiError extends Error {
   constructor(message, code) {
@@ -108,8 +111,11 @@ const list = (items) => {
 
 let site = await api("GET", "site").catch((error) => void notice(error.message));
 if (!site) throw new Error("OSSite didn't start.");
-if (!site.pages.some((page) => page.slug === slug)) location.replace("/");
-const here = site.pages.find((page) => page.slug === slug);
+if (!site.pages.some((page) => page.slug === slug)) {
+  slug = "index";
+  history.replaceState(null, "", "/");
+}
+let here = site.pages.find((page) => page.slug === slug);
 
 const { grapesjs } = window;
 const asset = (name) => ({ src: `assets/${name}`, name, type: "image" });
@@ -148,6 +154,9 @@ const editor = grapesjs.init({
     .gjs-selected { outline-color: #a85800 !important; }
     .column:empty, .wrap:empty, .columns:empty, .tile:empty { min-height: 160px; display: grid; place-items: center; outline: 2px dashed #a85800a6; outline-offset: -4px; border-radius: 12px; background: #a858000d; }
     .column:empty::before, .wrap:empty::before, .columns:empty::before, .tile:empty::before { content: "Empty"; font: 600 16px/1.4 system-ui, sans-serif; color: #a85800; }
+    .project-link::after { display: none !important; }
+    [data-empty] { min-height: 96px; display: grid !important; place-content: center; margin: 24px; border: 3px dashed #a85800 !important; border-radius: 20px; background: #a858000d; text-align: center; cursor: pointer; }
+    [data-empty]::before { content: attr(data-empty); font: 600 18px/1.4 system-ui, sans-serif; color: #a85800; }
     main:not(:has(> *)) { min-height: 65vh; display: grid; place-content: center; margin: 24px; padding: 40px; border: 3px dashed #a85800; border-radius: 20px; background: #a858000d; text-align: center; }
     main:not(:has(> *))::before { content: "Drop a block here"; font: 700 28px/1.4 system-ui, sans-serif; color: #a85800; }
     main:not(:has(> *))::after { content: "Or click one on the Add tab. A layout is a good start."; font: 400 18px/1.6 system-ui, sans-serif; opacity: .75; }
@@ -207,7 +216,7 @@ editor.TraitManager.addType("page-link", {
 });
 
 // "Div" says nothing to most people.
-const NAMES = [["section", "Section"], [".columns", "Columns"], [".column.card, .card", "Box"], [".column", "Column"], [".wrap", "Content"], ["h1, h2, h3, h4, h5, h6", "Heading"], ["p", "Text"], ["a.button, a.button-plain, a.button-white", "Button"], ["a", "Link"], ["img", "Image"], ["ul, ol", "List"], ["li", "List item"], ["blockquote", "Quote"], ["hr", "Line"], [".spacer", "Space"], ["nav", "Menu"], ["div", "Box"], ["span, strong, em, b, i, small", "Words"]];
+const NAMES = [["section", "Section"], [".projects", "Projects"], [".project", "Project"], [".columns", "Columns"], [".column.card, .card", "Box"], [".column", "Column"], [".wrap", "Content"], ["h1, h2, h3, h4, h5, h6", "Heading"], ["p", "Text"], ["a.button, a.button-plain, a.button-white", "Button"], ["a", "Link"], ["img", "Image"], ["ul, ol", "List"], ["li", "List item"], ["blockquote", "Quote"], ["hr", "Line"], [".spacer", "Space"], ["nav", "Menu"], ["div", "Box"], ["span, strong, em, b, i, small", "Words"]];
 const { prototype } = editor.Components.Component;
 const ownName = prototype.getName;
 prototype.getName = function getName(...given) {
@@ -301,10 +310,11 @@ editor.Commands.add("edit-code", () => {
   openForm("#dialog-code", { code: decode(selected.getAttributes()["data-ossite-code"] ?? "") }, ({ code }) => selected.addAttributes({ "data-ossite-code": encode(code) }));
 });
 
+const SAVED = { id: "Saved", label: "Saved", open: true, order: 3 };
 for (const [category, items] of blocks) {
   for (const [id, label, media, content] of items) {
     // Dropping an image opens the list to choose it from.
-    editor.Blocks.add(id, { label, media, content, category: { id: category, label: category, open: category !== "Ready-made" }, select: true, activate: id === "image" });
+    editor.Blocks.add(id, { label, media, content, category: { id: category, label: category, open: category !== "Ready-made", order: { Layout: 1, Elements: 2 }[category] ?? 4 }, select: true, activate: id === "image" });
   }
 }
 
@@ -326,6 +336,24 @@ function bringLooks(html) {
     if (!used.has(name) || new RegExp(`\\.${name}(?![\\w-])`).test(known)) continue;
     for (const rule of editor.Css.addRules(css)) rule.setStyle(recolor(nameOf(rule), rule.getStyle(), START, colors()));
   }
+}
+
+/**
+ * Styles for one thing are tied to its id. A copy gets ids and styles of its own, so changing it
+ * later leaves the first one alone.
+ */
+function freshCopy(html) {
+  const { body } = new DOMParser().parseFromString(html, "text/html");
+  for (const one of body.querySelectorAll("[id]")) {
+    const was = one.id;
+    const own = rules().filter((rule) => rule.selectorsToString({ skipState: true }) === `#${was}`);
+    // An id that someone typed is a place that links lead to, so it stays.
+    if (!own.length && !/^i(?=\w*\d)[a-z\d]{3,}$/.test(was)) continue;
+    one.id = editor.Components.Component.getNewId();
+    for (const link of body.querySelectorAll(`a[href="#${CSS.escape(was)}"]`)) link.setAttribute("href", `#${one.id}`);
+    for (const rule of own) editor.Css.setIdRule(one.id, { ...rule.getStyle() }, { mediaText: rule.get("mediaText") || "", state: rule.get("state") || "" });
+  }
+  return body.innerHTML.trim();
 }
 
 /** What's right under the page. Loose text between sections has no size, so it's left out. */
@@ -354,7 +382,7 @@ function nextColumn(from) {
 
 /** A click on a block puts it after what's selected, or at the end of the page. */
 function addBlock(block, { at: given } = {}) {
-  const content = block.get("content");
+  const content = block.get("kept") ? freshCopy(block.get("content")) : block.get("content");
   const html = typeof content === "string" ? content : "";
   bringLooks(html);
   const selected = editor.getSelected();
@@ -384,6 +412,7 @@ function addBlock(block, { at: given } = {}) {
   editor.select(added);
   editor.Canvas.scrollTo(added, { behavior: "smooth", block: "nearest" });
   if (block.get("activate")) editor.runCommand("open-assets", { target: added, types: ["image"], accept: "image/*" });
+  if (block.getId() === "projects") openProjects(added);
 }
 // Where a block is held, inside the page. GrapesJS drops nothing near an edge or between two
 // things, so then it goes to the nearest place that can hold it.
@@ -401,6 +430,8 @@ editor.on("block:drag:start", () => {
 });
 editor.on("block:drag:stop", (component, block) => {
   const landed = component && [component].flat().filter(Boolean);
+  if (landed?.length && block.get("kept")) return void editor.select(landed[0].replaceWith(freshCopy(block.get("content")))[0]);
+  if (landed?.length && block.getId() === "projects") setTimeout(openProjects, 0, landed[0]);
   if (landed?.length) {
     bringLooks(landed.map((one) => one.toHTML()).join(""));
     return landed.forEach(giveSection);
@@ -437,15 +468,205 @@ editor.Commands.add("section-below", () => {
 });
 const arrow = (path) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
 const TOOLS = { "tlb-move": "Drag", "tlb-clone": "Copy", "tlb-delete": "Delete" };
+const tool = (command, title, label) => ({ command, label, named: true, attributes: { title } });
 editor.on("component:selected", (component) => {
   const tools = component.get("toolbar");
-  if (!tools?.length || tools.some((tool) => tool.named)) return;
+  const element = component.getEl();
+  if (!tools?.length || !element?.matches || tools.some((one) => one.named)) return;
   const inPage = component.parent() === parts.page;
-  const named = tools.filter((tool) => typeof tool.command === "string" || !inPage)
-    .map((tool) => ({ ...tool, named: true, attributes: { ...tool.attributes, title: TOOLS[tool.command] ?? "Select what it's in" } }));
-  if (inPage) named.unshift(...[["section-up", "Move up", "M12 19V5M6 11l6-6 6 6"], ["section-down", "Move down", "M12 5v14M6 13l6 6 6-6"], ["section-below", "Add a section below", "M12 5v14M5 12h14"]].map(([command, title, path]) => ({ command, label: arrow(path), named: true, attributes: { title } })));
-  component.set("toolbar", named);
+  // The header, the page and the footer stay, so tools for moving or deleting them do nothing.
+  const fixed = Object.values(parts).includes(component);
+  const own = fixed ? [] : tools.filter((one) => typeof one.command === "string" || !inPage).map((one) => ({ ...one, named: true, attributes: { ...one.attributes, title: TOOLS[one.command] ?? "Select what it's in" } }));
+  const more = [];
+  if (inPage) {
+    more.push(tool("section-up", "Move up", arrow("M12 19V5M6 11l6-6 6 6")), tool("section-down", "Move down", arrow("M12 5v14M6 13l6 6 6-6")),
+      tool("section-below", "Add a section below", arrow("M12 5v14M5 12h14")), tool("section-keep", "Save to use again", arrow("M7 4h10v16l-5-4-5 4z")));
+  }
+  if (projectsIn(component)) more.push(tool("edit-projects", "Edit the projects", arrow("M5 7h14M5 12h14M5 17h8")));
+  if (element.matches(TEXTS)) more.push(tool("text-smaller", "Smaller text", '<b class="less">A</b>'), tool("text-bigger", "Bigger text", "<b>A</b>"));
+  component.set("toolbar", [...more, ...own]);
 });
+
+// Sizes, right on the page
+
+const { resizeText } = setupGrips({ editor, frame: $("#canvas"), changed: () => {
+  changed();
+  drawQuick();
+} });
+editor.Commands.add("text-smaller", () => resizeText(editor.getSelected(), -1));
+editor.Commands.add("text-bigger", () => resizeText(editor.getSelected(), 1));
+
+// Sections to use again
+
+function drawSaved() {
+  for (const block of [...editor.Blocks.getAll().models]) if (block.get("kept")) editor.Blocks.remove(block);
+  for (const { id, name, html } of site.saved) {
+    const label = `<span>${escapeHtml(name)}</span><button type="button" class="forget" data-forget="${id}" title="Remove from here" aria-label="Remove ${escapeHtml(name)} from here">\u00d7</button>`;
+    editor.Blocks.add(`saved-${id}`, { label, media: arrow("M7 4h10v16l-5-4-5 4z"), content: html, category: SAVED, select: true, kept: true, attributes: { title: name } });
+  }
+}
+$("#block-list").addEventListener("click", async (event) => {
+  const id = event.target.closest("[data-forget]")?.dataset.forget;
+  if (!id) return;
+  event.stopPropagation(); // A click on the block itself would add it.
+  const { name } = site.saved.find((one) => one.id === id);
+  if (!(await ask({ title: `Remove ${name}?`, message: ["It goes away from the Add tab. Pages that use it stay the way they are."], yes: "Remove", cancel: true, danger: true }))) return;
+  try {
+    ({ saved: site.saved } = await api("DELETE", `saved/${id}`));
+    drawSaved();
+  } catch (error) {
+    notice(error.message);
+  }
+}, true);
+editor.Commands.add("section-keep", () => {
+  const section = editor.getSelected();
+  openForm("#dialog-keep", { name: section.getEl().querySelector("h1, h2, h3")?.textContent.trim().slice(0, 60) ?? "" }, async ({ name }) => {
+    ({ saved: site.saved } = await api("POST", "saved", { name, html: section.toHTML() }));
+    drawSaved();
+    openTab("blocks");
+  });
+});
+
+// The list of projects
+
+/** The list that this is, is in, or holds. */
+const projectsIn = (component) => {
+  for (let it = component; it?.getEl(); it = it.parent()) if (it.getEl().matches?.(".projects")) return it;
+  return component.getEl()?.matches?.("section, .wrap") ? component.find(".projects")[0] ?? null : null;
+};
+
+const EXAMPLE = /^Your (?:first|second|third) project$/;
+
+function openProjects(from) {
+  const listed = projectsIn(from);
+  if (!listed) return;
+  const dialog = $("#dialog-projects");
+  const box = $("#project-items");
+  const advice = dialog.querySelector(".advice");
+  const cards = listed.components().models.filter((one) => one.getEl()?.matches?.(".project"));
+  // A card that isn't changed in here keeps its own HTML, with any looks it was given.
+  const items = cards.map((card) => {
+    const item = readProject(card.getEl());
+    return { ...item, before: JSON.stringify(item), html: card.toHTML() };
+  });
+  const hadPictures = !cards.length || cards.some((card) => card.getEl().querySelector(".project-picture, .project-cover"));
+  let open = null;
+  advice.textContent = "";
+  const field = (item, name, label, options = {}) => {
+    const wrap = element("label", label);
+    const input = element(options.tag ?? "input", "", { value: Array.isArray(item[name]) ? item[name].join(", ") : item[name], placeholder: options.placeholder ?? "", maxLength: options.max ?? 300, autocomplete: "off" });
+    input.oninput = () => {
+      item[name] = name === "tags" ? input.value.split(",").map((one) => one.trim()).filter(Boolean) : input.value;
+      options.after?.();
+    };
+    if (options.list) input.setAttribute("list", options.list);
+    wrap.append(input);
+    return wrap;
+  };
+  const row = (item, i) => {
+    const li = element("li");
+    const head = element("div", "", { className: "head" });
+    const name = element("button", item.name || "New project", { type: "button", className: "open", onclick: () => {
+      open = open === item ? null : item;
+      draw();
+    } });
+    name.setAttribute("aria-expanded", String(open === item));
+    const button = (label, path, run, disabled) => {
+      const it = element("button", "", { type: "button", className: "quiet", title: label, onclick: run, disabled: Boolean(disabled) });
+      it.setAttribute("aria-label", label);
+      it.innerHTML = arrow(path);
+      return it;
+    };
+    const move = (to) => {
+      items.splice(to, 0, ...items.splice(i, 1));
+      draw();
+    };
+    const tools = element("span", "", { className: "menu-tools" });
+    tools.append(button("Move up", "M12 19V5M6 11l6-6 6 6", () => move(i - 1), i === 0), button("Move down", "M12 5v14M6 13l6 6 6-6", () => move(i + 1), i === items.length - 1), button("Remove", "M6 6l12 12M18 6 6 18", () => {
+      items.splice(i, 1);
+      draw();
+    }));
+    head.append(name, tools);
+    li.append(head);
+    if (open === item) {
+      const fields = element("div", "", { className: "fields" });
+      const pair = (...both) => {
+        const it = element("div", "", { className: "pair even" });
+        it.append(...both);
+        return it;
+      };
+      const choose = element("div", "", { className: "choose" });
+      const thumb = element("img", "", { className: "thumb", src: item.picture, alt: "", hidden: !item.picture });
+      const pick = element("label", item.picture ? "Change the picture" : "Choose a picture", { className: "button" });
+      const file = element("input", "", { type: "file", accept: "image/*", onchange: async () => {
+        const [added] = await upload([...file.files]);
+        if (added) item.picture = added.src;
+        draw();
+      } });
+      pick.append(file);
+      choose.append(thumb, pick);
+      if (item.picture) choose.append(element("button", "Remove it", { type: "button", className: "quiet", onclick: () => {
+        item.picture = "";
+        draw();
+      } }));
+      fields.append(pair(field(item, "name", "Name", { max: 120, after: () => (name.textContent = item.name || "New project") }), field(item, "status", "Label", { max: 40, placeholder: "Live, In progress, or nothing" })),
+        field(item, "text", "What it is", { tag: "textarea", max: 600 }), field(item, "tags", "Made with", { placeholder: "Godot, Next.js" }),
+        pair(field(item, "link", "Opens", { placeholder: "A page, or an address", list: "page-names" }), field(item, "code", "Its code", { placeholder: "https://github.com/..." })), choose);
+      li.append(fields);
+    }
+    return li;
+  };
+  const draw = (focus) => {
+    box.replaceChildren(...items.map(row));
+    if (focus) box.querySelector(".fields input")?.focus();
+  };
+  $("#add-project").onclick = () => {
+    open = { name: "", text: "", link: "", code: "", picture: "", tags: [], status: "" };
+    items.push(open);
+    draw(true);
+  };
+  const get = $("#github-get");
+  get.onclick = async () => {
+    get.disabled = true;
+    advice.textContent = "Asking GitHub...";
+    try {
+      const { projects } = await api("POST", "github", { name: $("#github-name").value });
+      const added = projects.filter((one) => !items.some((item) => [item.code, item.link].filter(Boolean).some((address) => [one.code, one.link].includes(address))));
+      // The examples have done their job once there's something real.
+      if (added.length) items.splice(0, items.length, ...items.filter((item) => !EXAMPLE.test(item.name)));
+      items.push(...added);
+      open = null;
+      advice.textContent = added.length ? `Added ${added.length}. Take out the ones you don't want to show.` : projects.length ? "They're all in the list already." : "There are no public projects there.";
+      draw();
+    } catch (error) {
+      advice.textContent = error.message;
+    } finally {
+      get.disabled = false;
+    }
+  };
+  $("#github-name").onkeydown = (event) => {
+    if (event.key !== "Enter") return;
+    event.preventDefault(); // It would save the form.
+    get.click();
+  };
+  draw();
+  const classes = listed.getClasses();
+  openForm("#dialog-projects", { shape: classes.includes("projects-list") ? "list" : classes.includes("projects-wide") ? "wide" : "cards", pictures: hadPictures }, async ({ shape, pictures }) => {
+    const unnamed = items.find((item) => !item.name.trim());
+    if (unnamed) {
+      open = unnamed;
+      draw(true);
+      throw new Error("Give every project a name.");
+    }
+    const html = items.map(({ before, html: old, ...item }) => (old && pictures === hadPictures && JSON.stringify(item) === before ? old : projectHtml(item, pictures))).join("");
+    bringLooks(`<div class="${SHAPES[shape]}">${html}</div>`);
+    editor.select();
+    listed.setClass([...classes.filter((one) => !one.startsWith("projects")), ...SHAPES[shape].split(" ")]);
+    listed.components(html);
+    editor.select(listed);
+  });
+}
+editor.Commands.add("edit-projects", () => openProjects(editor.getSelected()));
 
 // Changes to the look are for one thing, or for everything with the same name.
 
@@ -491,6 +712,30 @@ function giveStyle(given) {
   editor.StyleManager.addStyleTargets(style);
   editor.StyleManager.select(editor.getSelected());
   drawQuick();
+  if (fill !== undefined || "background-image" in given) setTimeout(readable, 0, editor.getSelected());
+}
+
+/** Quieter text has a color of its own. Where that can't be read on a new background, it follows the text around it. */
+function readable(component) {
+  const box = component?.getEl();
+  if (!box?.isConnected || component === editor.getWrapper()) return;
+  const inside = component.find(TEXTS).filter((one) => one.getEl() && !one.getEl().matches(".button, .button-plain, .button-white"));
+  const own = (one) => editor.Css.getIdRule(one.getId());
+  for (const one of inside) if (own(one)?.getStyle().color === "inherit") own(one).setStyle(Object.fromEntries(Object.entries(own(one).getStyle()).filter(([name]) => name !== "color")));
+  const page = editor.Canvas.getWindow();
+  const filled = (el) => {
+    const { backgroundColor: color } = page.getComputedStyle(el);
+    return color.endsWith(", 0)") ? null : firstColor(color);
+  };
+  // The words on a picture are white, on a darkened picture.
+  const behind = fillName(page.getComputedStyle(box).backgroundImage) === "Picture" ? "#333333" : filled(box);
+  if (!behind) return;
+  for (const one of inside) {
+    let el = one.getEl();
+    while (el !== box && !filled(el)) el = el.parentElement;
+    const color = firstColor(page.getComputedStyle(one.getEl()).color);
+    if (el === box && color && contrast(color, behind) < 4) editor.Css.setIdRule(one.getId(), { ...own(one)?.getStyle(), color: "inherit" });
+  }
 }
 const plain = (value) => String(value ?? "").replace(/\s+/g, "").toLowerCase();
 
@@ -500,10 +745,11 @@ function drawQuick() {
   const it = selected?.getEl();
   const box = $("#quick");
   const focused = document.activeElement?.dataset.key;
-  if (!it?.matches || selected === editor.getWrapper()) return box.replaceChildren();
+  if (!it?.matches) return box.replaceChildren();
   const target = editor.StyleManager.getSelected();
   const from = [target, ...editor.StyleManager.getParentRules(target)].filter(Boolean).map((rule) => rule.getStyle());
   const now = (name) => from.find((style) => style[name] !== undefined && style[name] !== "")?.[name];
+  const shown = now;
   const theme = colors();
   box.replaceChildren(...quick.filter((one) => it.matches(one.for)).map((one) => {
     const choice = element("div", "", { className: "choice" });
@@ -523,7 +769,17 @@ function drawQuick() {
       }
       row.append(button);
     };
-    if (one.colors) {
+    if (one.fills) {
+      const now = fillName(shown("background-image"));
+      // White words were for the picture, so they go with it.
+      const without = now === "Picture" ? { color: "" } : {};
+      for (const [name, make] of Object.entries(fills)) add(name, now === name, { ...make(theme), ...without });
+      add("Picture", now === "Picture", {});
+      row.lastElementChild.onclick = () => editor.AssetManager.open({ types: ["image"], accept: "image/*", select(asset, done) {
+        giveStyle(pictureFill(asset.getSrc()));
+        if (done) editor.AssetManager.close();
+      } });
+    } else if (one.colors) {
       const used = firstColor(now(one.colors));
       add("None", !used, { [one.colors]: "" }, { color: "" });
       const offered = { Background: theme.background, Tint: theme.tint, Text: theme.text, Soft: theme.soft, Main: theme.link, Accent: theme.second, Dark: theme.deep, White: "#ffffff" };
@@ -563,12 +819,10 @@ function setScope(next = scope) {
   $("#style-hint").textContent = !selected ? "Select something on the page to change its look." : whole ? "This changes the whole site. Branding has its colors and fonts." : scope === "one" ? "Changes only the one you selected." : "Changes everything on your site with the names below.";
   for (const button of document.querySelectorAll("[data-scope]")) button.setAttribute("aria-pressed", String(button.dataset.scope === scope));
   if (selected) editor.StyleManager.select(selected);
-  // The whole site only has exact settings here. Its colors and fonts are under Branding.
   $("#exact").hidden = !selected;
-  if (whole) $("#exact").open = true;
   drawQuick();
 }
-editor.on("device:select undo redo", () => setTimeout(drawQuick));
+editor.on("device:select", () => setTimeout(drawQuick));
 for (const button of document.querySelectorAll("[data-scope]")) button.onclick = () => setScope(button.dataset.scope);
 editor.on("component:selected component:deselected", () => setScope());
 
@@ -601,7 +855,6 @@ function show(files) {
   const body = editor.getWrapper();
   body.set({ droppable: false, name: "Whole site", "custom-name": "Whole site" });
   body.setClass("site");
-  editor.UndoManager.clear();
 }
 
 const current = () => ({
@@ -618,12 +871,72 @@ function changed() {
   status("Saving");
   clearTimeout(timer);
   timer = setTimeout(() => save().catch(() => {}), 800); // save() shows what went wrong.
+  clearTimeout(noting);
+  noting = setTimeout(note, 350);
+}
+
+// Undo and redo. GrapesJS has its own, but that forgets everything when another page opens.
+
+const timeline = new Timeline();
+let noting;
+let seen;
+const state = () => ({ ...current(), colors: site.colors });
+const alike = (a, b) => ["header", "page", "footer", "css"].every((part) => a[part] === b[part]) && JSON.stringify(a.colors) === JSON.stringify(b.colors);
+
+/** Puts what changed since the last time on the timeline. */
+function note() {
+  clearTimeout(noting);
+  if (!last) return;
+  const now = state();
+  if (!alike(seen, now)) {
+    timeline.add(slug, seen, now);
+    seen = now;
+  }
+  for (const way of ["undo", "redo"]) {
+    const next = timeline.next(way);
+    const button = $(`#${way}`);
+    button.disabled = !next;
+    const page = next && next.slug !== slug && site.pages.find((one) => one.slug === next.slug);
+    button.title = page ? `The change is on ${page.title}` : "";
+  }
+}
+
+let stepping = false;
+async function step(way) {
+  if (stepping) return;
+  stepping = true;
+  try {
+    note();
+    const next = timeline.next(way);
+    if (!next) return;
+    // Going to the page first shows what's undone, and saves what's open.
+    if (next.slug !== slug) await openPage(next.slug);
+    const { state: to } = timeline.go(way);
+    const page = editor.Canvas.getWindow();
+    const { scrollY } = page;
+    editor.select();
+    show({ ...to, revision });
+    showHeader();
+    page.scrollTo(0, scrollY);
+    if (JSON.stringify(to.colors) !== JSON.stringify(site.colors)) {
+      site.colors = to.colors;
+      await api("PUT", "settings", { colors: to.colors });
+    }
+    seen = state();
+    note();
+    await save();
+  } catch (error) {
+    notice(error.message);
+  } finally {
+    stepping = false;
+  }
 }
 
 /** Saves what's there now. One save waits for the one before it. */
 function save() {
   clearTimeout(timer);
   saving = saving.catch(() => {}).then(async () => {
+    note();
     const files = current();
     const now = JSON.stringify(files);
     if (now === last) return status("Saved");
@@ -636,7 +949,7 @@ function save() {
     } catch (error) {
       status("Not saved");
       if (error.code === "changed_elsewhere") {
-        notice(`${error.message} Loading it again drops what you changed here since your last save.`, { label: "Load it again", run: () => leave(location.href) });
+        notice(`${error.message} Loading it again drops what you changed here since your last save.`, { label: "Load it again", run: () => openPage(slug, { drop: true }).then(() => notice(), (problem) => notice(problem.message)) });
       } else {
         notice(error.message, { label: "Try again", run: () => save().catch(() => {}) });
       }
@@ -659,39 +972,82 @@ function leave(address) {
 }
 const pageAddress = (to) => (to === "index" ? "/" : `/?page=${to}`);
 
+/** Shows a page that was just read, and starts keeping track of it. */
+function load(files) {
+  last = undefined;
+  editor.select();
+  show(files);
+  last = JSON.stringify(current());
+  seen = state();
+  // Looks for a dropdown that came from adding a page to a folder.
+  bringLooks(last.replaceAll('\\"', '"'));
+  showHeader();
+  setScope();
+  status("Saved");
+  if (JSON.stringify(current()) !== last) changed();
+}
+
+/** Goes to another page without loading the editor again, so nothing here is forgotten. */
+async function openPage(to, { push = true, drop = false } = {}) {
+  if (last && !drop) await save();
+  const files = await api("GET", `pages/${to}`);
+  if (push && to !== slug) history.pushState(null, "", pageAddress(to));
+  slug = to;
+  here = site.pages.find((page) => page.slug === slug);
+  load(files);
+  editor.Canvas.getWindow()?.scrollTo(0, 0);
+  drawPages();
+  note();
+}
+addEventListener("popstate", () => {
+  const to = new URLSearchParams(location.search).get("page") || "index";
+  if (to === slug) return;
+  const there = site.pages.some((page) => page.slug === to);
+  const stay = () => history.pushState(null, "", pageAddress(slug));
+  if (there) openPage(to, { push: false }).catch(stay); // save() has shown why.
+  else stay();
+});
+
+/** After the server changed the pages or the menu. The page that's open is read again. */
+async function pagesChanged(to, change) {
+  const { header, footer } = seen;
+  change?.();
+  site = await api("GET", "site");
+  await openPage(to, { drop: true });
+  timeline.moved("header", header, seen.header);
+  timeline.moved("footer", footer, seen.footer);
+  note();
+}
+
 editor.onReady(async () => {
   // Its own appendTo option puts this on the page twice.
   $("#selectors").append(editor.SelectorManager.render([]));
+  editor.UndoManager.stop();
+  for (const way of ["undo", "redo"]) editor.Commands.add(`core:${way}`, { run: () => void step(way) });
   try {
-    show(await api("GET", `pages/${slug}`));
+    load(await api("GET", `pages/${slug}`));
+    drawSaved();
   } catch (error) {
     return notice(error.message);
   }
-  // Looks for a dropdown that came from adding a page to a folder.
-  last = JSON.stringify(current());
-  bringLooks(last.replaceAll('\\"', '"'));
-  showHeader();
   editor.Canvas.getDocument().addEventListener("click", ({ target }) => {
+    const empty = target.closest?.("[data-empty]");
+    if (empty) return bringBack(empty === parts.header.getEl() ? "header" : "footer");
     if (target.closest?.(".menu-toggle")) parts.header.getEl().classList.toggle("menu-open");
   }, true);
-  status("Saved");
   document.body.classList.add("ready");
   editor.on("update", changed);
-  if (JSON.stringify(current()) !== last) changed();
   // GrapesJS writes the classes again after a change, without the one from here.
   editor.on("update", showHeader);
   editor.Keymaps.add("save-page", "\u2318+s, ctrl+s", () => void save().catch(() => {}), { prevent: true });
-  setScope();
-  editor.on("undo redo", changed);
+  let fixing = false; // setClass() first takes the class off, which is a change as well.
   editor.on("component:update:classes", (component) => {
-    if (component === editor.getWrapper() && component.getClasses().join() !== "site") component.setClass("site");
+    if (fixing || component !== editor.getWrapper() || component.getClasses().join() === "site") return;
+    fixing = true;
+    component.setClass("site");
+    fixing = false;
   });
-  const history = () => {
-    $("#undo").disabled = !editor.UndoManager.hasUndo();
-    $("#redo").disabled = !editor.UndoManager.hasRedo();
-  };
-  editor.on("update undo redo", history);
-  history();
+  note();
 });
 
 editor.on("component:selected", (component) => {
@@ -722,7 +1078,7 @@ function drawPages() {
     if (page.slug === slug) link.setAttribute("aria-current", "page");
     link.onclick = async (event) => {
       event.preventDefault();
-      if (page.slug !== slug) await save().then(() => leave(link.href), () => {});
+      if (page.slug !== slug) await openPage(page.slug).catch((error) => notice(error.message));
     };
     return link;
   };
@@ -771,8 +1127,8 @@ for (const button of document.querySelectorAll("[data-device]")) {
     for (const other of document.querySelectorAll("[data-device]")) other.setAttribute("aria-pressed", String(other === button));
   };
 }
-$("#undo").onclick = () => editor.UndoManager.undo();
-$("#redo").onclick = () => editor.UndoManager.redo();
+$("#undo").onclick = () => step("undo");
+$("#redo").onclick = () => step("redo");
 
 /** Runs a task that needs the page saved first, and shows what went wrong. */
 const withSaved = (task) => async (event) => {
@@ -797,9 +1153,16 @@ $("#preview").onclick = withSaved(() => void window.open(`${site.previewBase}${s
 const suggest = (title) => title.normalize("NFKD").toLowerCase().replace(/[^a-z0-9\s-]/g, "").trim().replace(/[\s-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
 
 $("#add-page").onclick = withSaved(() => {
-  openForm("#dialog-add", { title: "", slug: "", folder: here.folder, menu: true, template: "blank" }, async (given) => {
-    const { slug: added } = await api("POST", "pages", given);
-    leave(pageAddress(added));
+  $("#copies").replaceChildren(...site.pages.map((page) => element("option", page.title, { value: `copy:${page.slug}` })));
+  openForm("#dialog-add", { title: "", slug: "", folder: here.folder, menu: true, template: "blank" }, async ({ template, ...given }) => {
+    const [, from] = /^copy:(.*)$/.exec(template) ?? [];
+    if (from) {
+      const { page } = await api("GET", `pages/${from}`);
+      const html = freshCopy(page);
+      await save();
+      await api("POST", "pages", { ...given, html });
+    } else await api("POST", "pages", { ...given, template });
+    await pagesChanged(given.slug);
   });
   const { title, slug: address } = $("#dialog-add form").elements;
   let typed = false;
@@ -814,8 +1177,14 @@ $("#open-page").onclick = withSaved(() => {
   $("#page-address").hidden = home;
   $("#delete-page").hidden = home;
   openForm("#dialog-page", { title: here.title, slug, folder: here.folder, description: here.description }, async (given) => {
-    const { slug: next } = await api("PATCH", `pages/${slug}`, given);
-    leave(pageAddress(next));
+    const from = slug;
+    const { slug: next } = await api("PATCH", `pages/${from}`, given);
+    if (next !== from) history.replaceState(null, "", pageAddress(next));
+    await pagesChanged(next, () => {
+      if (next === from) return;
+      timeline.renamed(from, next);
+      slug = next;
+    });
   });
 });
 
@@ -826,8 +1195,9 @@ $("#delete-page").onclick = async () => {
     const message = ["It's also taken out of the menu in the header and footer. This can't be undone here."];
     if (pages.length) message.push("These pages still have a link to it, which will stop working:", list(pages));
     if (!(await ask({ title: `Delete ${here.title}?`, message, yes: "Delete page", cancel: true, danger: true }))) return;
-    await api("DELETE", `pages/${slug}`);
-    leave("/");
+    const gone = slug;
+    await api("DELETE", `pages/${gone}`);
+    await pagesChanged("index", () => timeline.deleted(gone));
   } catch (error) {
     notice(error.message);
   }
@@ -839,7 +1209,7 @@ async function openSettings() {
     site = await api("PUT", "settings", given);
     drawPages();
     // The page on screen shows custom.css too.
-    if (given.css !== css) leave(location.href);
+    if (given.css !== css) for (const link of editor.Canvas.getDocument().querySelectorAll('link[href*="custom.css"]')) link.href = `/custom.css?${Date.now()}`;
   });
 }
 $("#open-settings").onclick = withSaved(openSettings);
@@ -882,6 +1252,45 @@ function useFont(name, family) {
   const rule = editor.Css.getRule(name) ?? editor.Css.setRule(name, {});
   const { "font-family": _, ...style } = rule.getStyle();
   rule.setStyle(family ? { ...style, "font-family": family } : style);
+}
+
+/** What a header or footer starts with, for when everything in it was deleted. */
+const STANDARD = {
+  header: () => `<a class="site-name" href="index.html">${escapeHtml(site.name)}</a><button class="menu-toggle" type="button" aria-label="Menu"><span></span></button><nav class="site-menu">${site.pages.map((page) => `<a href="${page.slug}.html">${escapeHtml(page.title)}</a>`).join("")}</nav>`,
+  footer: () => '<p>Made with <a href="https://github.com/Chupp-Development-Works/OSSite">OSSite</a></p>',
+};
+
+const isEmpty = (part) => !part.getEl()?.textContent.trim() && !part.getEl()?.querySelector("img, svg, video, iframe, input, .menu-toggle");
+
+/** An empty header or footer would be a strip that nobody can find again. */
+function markEmpty() {
+  for (const name of Object.keys(STANDARD)) {
+    const el = parts[name]?.getEl();
+    if (el && isEmpty(parts[name])) el.dataset.empty = `The ${name} is empty. Click to bring it back.`;
+    else el?.removeAttribute("data-empty");
+  }
+}
+
+function bringBack(name) {
+  const part = parts[name];
+  if (!part.getClasses().length) part.addClass(`site-${name}`);
+  part.components(STANDARD[name]());
+  markEmpty();
+  editor.select(part);
+}
+
+/** Sets styles for a name. "padding" and the like are split up, so that one side can change. */
+function useStyle(name, style) {
+  const rule = editor.Css.getRule(name) ?? editor.Css.setRule(name, {});
+  const { padding, "border-radius": radius, ...rest } = rule.getStyle();
+  const split = {};
+  if (padding !== undefined && Object.keys(style).some((one) => one.startsWith("padding"))) {
+    const probe = element("i");
+    probe.style.padding = padding;
+    for (const side of ["top", "right", "bottom", "left"]) split[`padding-${side}`] = probe.style[`padding-${side}`];
+  } else if (padding !== undefined) split.padding = padding;
+  if (radius !== undefined && !Object.keys(style).some((one) => one.endsWith("radius"))) split["border-radius"] = radius;
+  rule.setStyle({ ...rest, ...split, ...style });
 }
 
 const logo = () => parts.header.find("img.site-logo")[0];
@@ -938,15 +1347,26 @@ function openBrand() {
   };
   options(field.font, base);
   options(field.headings, heads, "Same as the rest");
+  const styleOf = (name) => editor.Css.getRule(name)?.getStyle() ?? {};
+  const sizes = { textSize: styleOf(".site")["font-size"], width: styleOf(".wrap")["max-width"], corners: styleOf(".button")["border-top-left-radius"] ?? styleOf(".button")["border-radius"] };
+  for (const [name, now] of Object.entries(sizes)) {
+    field[name].querySelector("[data-own]")?.remove();
+    if (now && ![...field[name].options].some((one) => one.value === now)) {
+      const own = element("option", `${now}, now`, { value: now });
+      own.dataset.own = "";
+      field[name].append(own);
+    }
+    sizes[name] = field[name].value = now ?? { textSize: "18px", width: "1080px", corners: "8px" }[name];
+  }
   const roles = ["background", "text", "button", "link", "second"];
   const chosen = () => Object.fromEntries(roles.map((role) => [role, field[role].value]));
   const draw = () => {
     const now = chosen();
     const sample = dialog.querySelector(".sample");
-    sample.style.cssText = `background:${now.background};color:${now.text};font-family:${field.font.value}`;
+    sample.style.cssText = `background:${now.background};color:${now.text};font-family:${field.font.value};font-size:${field.textSize.value}`;
     sample.querySelector("strong").style.fontFamily = field.headings.value || "inherit";
     sample.querySelector("span").style.color = now.link;
-    sample.querySelector("b").style.cssText = `background:${now.button};color:${recolor(".button", { color: "#ffffff" }, before, complete(now)).color}`;
+    sample.querySelector("b").style.cssText = `background:${now.button};color:${recolor(".button", { color: "#ffffff" }, before, complete(now)).color};border-radius:${field.corners.value}`;
     dialog.querySelector(".advice").textContent = contrast(now.text, now.background) < 4.5 ? "The text is hard to read on this background." : contrast(now.link, now.background) < 3 ? "Links are hard to see on this background." : "";
   };
   dialog.querySelector(".looks").replaceChildren(...Object.entries(looks).map(([label, look]) => {
@@ -974,6 +1394,15 @@ function openBrand() {
     site = await api("PUT", "settings", { name: given.name, icon: iconPicker.get().replace("assets/", ""), colors: next });
     if (!sameFont(given.font, base)) useFont(".site", given.font);
     if (!sameFont(given.headings, heads)) useFont(HEADINGS, given.headings);
+    if (given.textSize !== sizes.textSize) useStyle(".site", { "font-size": given.textSize });
+    if (given.corners !== sizes.corners) for (const name of [".button", ".button-plain", ".button-white"]) if (editor.Css.getRule(name)) useStyle(name, Object.fromEntries(["top-left", "top-right", "bottom-right", "bottom-left"].map((corner) => [`border-${corner}-radius`, given.corners])));
+    if (given.width !== sizes.width) {
+      useStyle(".wrap", { "max-width": given.width });
+      if (editor.Css.getRule(".foot")) useStyle(".foot", { "max-width": given.width });
+      // The header lines up with what's under it.
+      const edge = `max(32px, calc(50% - ${parseInt(given.width, 10) / 2}px))`;
+      useStyle(".site-header", { "padding-left": edge, "padding-right": edge });
+    }
     const src = logoPicker.get();
     const had = logo()?.getAttributes().src ?? "";
     // The name in the header may say something else on purpose. Then only a new logo changes it.
@@ -1001,7 +1430,7 @@ function readMenu() {
   return read(menuNav()?.components().models ?? []);
 }
 
-function writeMenu(items, { fold, place, stick }) {
+function writeMenu(items, { fold, place, stick, height }) {
   const link = ({ label, href, button, target }) => `<a href="${escapeHtml(href)}"${button ? ' class="button menu-button"' : ""}${target ? ` target="${escapeHtml(target)}"` : ""}>${escapeHtml(label)}</a>`;
   const html = items.map((item) => (item.kind === "other" ? item.html : item.kind === "link" ? link(item)
     : `<details class="menu-folder"><summary>${escapeHtml(item.label)}</summary><div class="menu-list">${item.items.map(link).join("")}</div></details>`)).join("");
@@ -1023,6 +1452,7 @@ function writeMenu(items, { fold, place, stick }) {
   const { "margin-left": _, "margin-right": __, ...rest } = menu.getStyle();
   menu.setStyle(place === "center" ? { ...rest, "margin-left": "auto", "margin-right": "auto" } : rest);
   if (place === "center") editor.Css.setRule(".site-menu", { "margin-left": "0px", "margin-right": "0px" }, phone);
+  if (height) useStyle(".site-header", { "padding-top": height, "padding-bottom": height });
   showHeader();
 }
 
@@ -1108,14 +1538,16 @@ function openMenu() {
   draw();
   const middle = editor.Css.getRule(".site-menu")?.getStyle()["margin-left"] === "auto";
   const place = middle ? "center" : before["justify-content"];
-  openForm("#dialog-menu", { fold: true, place: ["center", "flex-start"].includes(place) ? place : "space-between", stick: before.position === "sticky" ? "sticky" : "" }, async (given) => {
+  const tall = parseFloat(getComputedStyle(parts.header.getEl()).paddingTop);
+  const height = tall < 18 ? "12px" : tall < 36 ? "26px" : "44px";
+  openForm("#dialog-menu", { fold: true, height, place: ["center", "flex-start"].includes(place) ? place : "space-between", stick: before.position === "sticky" ? "sticky" : "" }, async (given) => {
     const all = [...items, ...folders().flatMap((one) => one.items)];
     const bad = all.find((item) => item.kind !== "other" && (!item.label.trim() || (item.kind === "link" && !item.href)));
     if (bad) [...box.querySelectorAll("input")].find((input) => !input.value.trim())?.focus();
     if (bad) throw new Error(bad.kind === "folder" ? "Give the dropdown a name." : `${bad.label.trim() ? `Choose where "${bad.label.trim()}" goes` : "Give every link a name"}.`);
     const empty = folders().find((one) => !one.items.length);
     if (empty) throw new Error(`Put a link under "${empty.label.trim()}", or remove it.`);
-    writeMenu(items, given);
+    writeMenu(items, { ...given, height: given.height === height ? "" : given.height });
   });
 }
 $("#open-menu").onclick = withSaved(openMenu);
@@ -1124,6 +1556,7 @@ $("#open-menu").onclick = withSaved(openMenu);
 function showHeader() {
   const header = parts.header?.getEl();
   header?.classList.toggle("has-menu", Boolean(header.querySelector(".menu-toggle") && header.querySelector(".site-menu")));
+  markEmpty();
 }
 
 // Ready-made pages
