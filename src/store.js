@@ -119,6 +119,7 @@ export class Site {
       colors: Object.fromEntries(Object.entries(info.colors ?? {}).filter(([, color]) => /^#[0-9a-f]{6}$/.test(color))),
       project: String(info.project ?? ""),
       smooth: info.smooth !== false,
+      themes: ["device", "button"].includes(info.themes) ? info.themes : "",
       pages: pages.map((page) => ({ slug: page.slug, title: String(page.title ?? page.slug), description: String(page.description ?? ""), folder: String(page.folder ?? "") })),
     };
   }
@@ -259,7 +260,7 @@ export class Site {
     if (project && !PROJECT.test(project)) throw new SiteError("A Cloudflare project's name can only have lowercase letters, numbers and dashes.");
     const language = line(body.language, "The language", 20);
     if (!/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(language)) throw new SiteError('The language has to be a code, such as "en" or "es-MX".');
-    this.writeInfo({ ...info, name: line(body.name, "The site's name", 120) || "My site", language, icon: body.icon, colors: body.colors ?? {}, project, smooth: body.smooth !== false });
+    this.writeInfo({ ...info, name: line(body.name, "The site's name", 120) || "My site", language, icon: body.icon, colors: body.colors ?? {}, project, smooth: body.smooth !== false, themes: ["device", "button"].includes(body.themes) ? body.themes : "" });
     for (const [file, value, name] of [["custom.css", body.css, "Your CSS"], ["head.html", body.head, "The code for every page"]]) {
       if (text(value, name, 1e6) !== this.readOptional(file)) this.write([file], value);
     }

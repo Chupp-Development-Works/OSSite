@@ -192,6 +192,13 @@
   .has-menu .site-menu a.button { margin: 16px 0 0 0; border: 0; border-radius: 10px; text-align: center; }
 }
 
+/* @theme-switch */
+.theme-switch { order: 1; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid #dfe4ec; border-radius: 12px; background-color: transparent; color: #1b2330; cursor: pointer; }
+.theme-switch svg { width: 20px; height: 20px; }
+@media (max-width: 760px) {
+  .theme-switch { order: 0; width: 48px; height: 48px; margin-left: auto; }
+}
+
 /* @menu-button */
 .site-menu a.menu-button { margin: -4px 0 -4px 0; padding: 9px 20px 9px 20px; color: #ffffff; }
 .site-menu a.menu-button:hover { color: #ffffff; text-decoration: none; opacity: 0.88; }

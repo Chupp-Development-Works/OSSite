@@ -14,9 +14,9 @@
     <fieldset data-way="discord"><label class="check"><input type="checkbox" name="discordOn"><span class="face"><img src="/sign-in/discord.svg" alt=""></span>Discord</label>
       <div class="set"><p>In the <a href="https://discord.com/developers/applications" target="_blank" rel="noopener">Discord developer portal</a>, make an application. Under OAuth2, add this redirect:</p><code class="back"></code>
         <div class="pair even"><label>Client ID<input name="discordId" autocomplete="off" spellcheck="false"></label><label>Client secret<input name="discordSecret" type="password" autocomplete="off"></label></div></div></fieldset>
-    <label id="allow">Who may sign in with Google or Discord<textarea name="allow" rows="3" spellcheck="false" placeholder="you@example.com"></textarea><small>One email address on each line.</small></label>
-    <fieldset data-way="password"><label class="check"><input type="checkbox" name="passwordOn"><span class="face"><img src="/sign-in/icon.svg" alt=""></span>Password</label>
-      <div class="set"><label>New password<input name="password" type="password" autocomplete="new-password" minlength="12"><small>At least 12 characters. Leave it empty to keep the one you have.</small></label></div></fieldset>
+    <div id="allow"><p></p><button type="button">People</button></div>
+    <fieldset data-way="password"><label class="check"><input type="checkbox" name="passwordOn"><span class="face"><img src="/sign-in/icon.svg" alt=""></span>Password<small>People you've invited sign in with their email address and a password of their own.</small></label>
+      <div class="set"><label>New main password<input name="password" type="password" autocomplete="new-password" minlength="12"><small>At least 12 characters. It works without an email address, so keep it to yourself. Leave this empty to keep the one you have.</small></label></div></fieldset>
   </div>
   <p class="error" role="alert"></p>
   <div class="buttons"><button type="button" data-close>Cancel</button><button class="primary">Save</button></div>
@@ -36,4 +36,15 @@
   <h2></h2>
   <div class="message"></div>
   <div class="buttons"><button type="button" data-close>Cancel</button><button class="primary" value="yes"></button></div>
+</form></dialog>
+
+<dialog id="dialog-people" class="wide"><form method="dialog">
+  <h2>People</h2>
+  <p class="advice" role="status"></p>
+  <ul id="people"></ul>
+  <div class="add-person"><label>Email address<input name="email" type="email" maxlength="254" autocomplete="off" spellcheck="false"></label><label>They can<select name="manages"><option value="">Edit sites</option><option value="yes">Manage everything</option></select></label><button type="button" id="add-person">Add</button></div>
+  <div class="invitation" hidden><p></p><pre><code></code></pre><button type="button">Copy the link</button></div>
+  <p class="error" role="alert"></p>
+  <small>Everyone can edit and publish all sites. Managing everything also means adding people, sign-in and the Cloudflare account.</small>
+  <div class="buttons"><button class="primary">Close</button></div>
 </form></dialog>

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { blake3 } from "../src/blake3.js";
 import { build, exportSite } from "../src/build.js";
+import { otherTheme, turn } from "../src/dark.js";
 import { fromBoxes, toBoxes } from "../src/code.js";
 import { START, complete, contrast, recolor } from "../src/editor/brand.js";
 import { designs, looks, sections } from "../src/editor/sections.js";
@@ -344,4 +345,38 @@ test("a picture that nobody chose yet isn't on the website", (t) => {
   site.save("index", { ...site.open("index"), page: `<main><section><img id="a" src="data:image/svg+xml;base64,${empty}" alt=""/><img src="assets/real.png"/></section></main>` });
   assert.equal(page(site, "index.html").match(/<img/g).length, 1);
   assert.match(page(site, "index.html"), /assets\/real\.png/);
+});
+
+// The dark and the light theme
+
+test("a turned color is still easy to read, and comes back", () => {
+  const dark = turn("#ffffff", true);
+  for (const color of ["#1b2330", "#56617a", "#2456c4"]) assert.ok(contrast(turn(color, true), dark) >= 4.5, color);
+  for (const color of ["#ffffff", "#f2f4f8", "#1b2330"]) assert.ok(contrast(turn(turn(color, true), false), color) < 1.05, color);
+});
+
+test("the other theme changes colors and nothing else", () => {
+  const css = (text) => otherTheme(`.site{background-color:#fff;color:#000}${text}`).css.replace(/^.*?\.site\{.*?\}/, "");
+  assert.equal(css(".a{padding:4px;font-size:18px}@font-face{src:url(a.woff2)}@import 'x.css';"), "");
+  assert.equal(css(".a{border:1px solid black;color:rgba(0, 0, 0, .5)}"), ".a{border-color:#ffffff;color:#ffffff80}", "the size of a line stays with the rule that sets it");
+  assert.equal(css("@media (max-width:600px){.a{color:#000;gap:0}}"), "@media (max-width:600px){.a{color:#ffffff}}");
+  assert.equal(css("@media (prefers-color-scheme:dark){.a{color:#000}}"), "");
+  assert.equal(css(".a{box-shadow:0 0 9px #000}"), "", "a shadow stays dark");
+  assert.equal(css('.a{background-image:linear-gradient(#0d152699,#0d152699),url("assets/white.png");color:#fff}'), '.a{background-image:linear-gradient(#0d152699,#0d152699),url("assets/white.png");color:#fff}', "text on a picture");
+  assert.equal(css(".b{background-color:#ff7a00;color:#fff}.b:hover{background-color:#e06a00}"), ".b{background-color:#ff7a00;color:#fff}.b:hover{background-color:#e06a00}", "a strong button");
+  assert.equal(css('.a::after{content:"}</style><script>";color:#000}'), '.a::after{color:#ffffff}');
+  assert.ok(!otherTheme('.a[title="</style>"]{color:#000}').css.includes("</"));
+  assert.equal(css("/* .x{color:#000} */.a{background:none}"), ".a{background-image:none;background-color:transparent}");
+});
+
+test("a dark site gets a light theme, and only when it's switched on", (t) => {
+  const { site } = newSite(t);
+  assert.doesNotMatch(build(site).files.get("index.html")().toString(), /other-theme/);
+  site.saveSettings({ themes: "device" });
+  assert.match(build(site).files.get("index.html")().toString(), /data-theme="dark" media="\(prefers-color-scheme: dark\)"/);
+  assert.ok(!build(site).files.has("theme.js"));
+  site.saveSettings({ themes: "button", css: ".site{background-color:#101418}" });
+  const { files } = build(site);
+  assert.match(files.get("about.html")().toString(), /data-theme="light"[\s\S]*<script src="theme.js"><\/script>/);
+  assert.ok(files.has("theme.js"));
 });

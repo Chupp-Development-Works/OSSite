@@ -1420,7 +1420,7 @@ const STANDARD = {
   footer: () => '<p>Made with <a href="https://github.com/Chupp-Development-Works/OSSite">OSSite</a></p>',
 };
 
-const isEmpty = (part) => !part.getEl()?.textContent.trim() && !part.getEl()?.querySelector("img, svg, video, iframe, input, .menu-toggle");
+const isEmpty = (part) => !part.getEl()?.textContent.trim() && !part.getEl()?.querySelector("img, svg, video, iframe, input, .menu-toggle, .theme-switch");
 
 /** An empty header or footer would be a strip that nobody can find again. */
 function markEmpty() {
@@ -1591,7 +1591,7 @@ async function openBrand(start = "") {
     listBrands(kept.id);
     said.textContent = "Saved. You can use it on your other sites now.";
   });
-  openForm("#dialog-brand", { name: site.name, showName: !logo() || Boolean(written), ...Object.fromEntries(roles.map((role) => [role, before[role]])) }, async (given) => {
+  openForm("#dialog-brand", { name: site.name, themes: site.themes, showName: !logo() || Boolean(written), ...Object.fromEntries(roles.map((role) => [role, before[role]])) }, async (given) => {
     const old = site.name;
     const now = chosen();
     const wantsFont = [given.font, given.headings].some((family) => family.includes("Hanken"));
@@ -1601,7 +1601,7 @@ async function openBrand(start = "") {
     }
     const recolored = roles.some((role) => now[role] !== before[role]);
     const next = recolored ? useColors(now) : site.colors;
-    site = await api("PUT", "settings", { name: given.name, icon: iconPicker.get().replace("assets/", ""), colors: next });
+    site = await api("PUT", "settings", { name: given.name, icon: iconPicker.get().replace("assets/", ""), colors: next, themes: given.themes });
     if (!sameFont(given.font, base)) useFont(".site", given.font);
     if (!sameFont(given.headings, heads)) useFont(HEADINGS, given.headings);
     if (given.textSize !== sizes.textSize) useStyle(".site", { "font-size": given.textSize });
@@ -1618,6 +1618,7 @@ async function openBrand(start = "") {
     // The name in the header may say something else on purpose. Then only a new logo changes it.
     const follows = !written || written === old;
     if (src !== had || (follows && site.name !== old) || (src && given.showName !== Boolean(written))) useLogo(src, follows ? site.name : written, given.showName);
+    useSwitch(given.themes === "button");
     drawPages();
   });
   draw();
@@ -1683,7 +1684,36 @@ function writeMenu(items, { fold, place, stick, height }) {
   menu.setStyle(place === "center" ? { ...rest, "margin-left": "auto", "margin-right": "auto" } : rest);
   if (place === "center") editor.Css.setRule(".site-menu", { "margin-left": "0px", "margin-right": "0px" }, phone);
   if (height) useStyle(".site-header", { "padding-top": height, "padding-bottom": height });
+  roomForSwitch();
   showHeader();
+}
+
+const SWITCH = '<button class="theme-switch" type="button" aria-label="Dark theme"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button>';
+
+/** The button that visitors choose the theme with. On phones it's next to the one for the menu. */
+function useSwitch(on) {
+  const found = parts.header.find(".theme-switch");
+  if (!on) for (const one of found) one.remove();
+  if (on && !found.length) {
+    bringLooks(SWITCH);
+    parts.header.append(SWITCH, { at: parts.header.find(".menu-toggle")[0]?.index() ?? menuNav()?.index() });
+  }
+  roomForSwitch();
+}
+
+/** Keeps the menu where it was: the button takes the right end, and the rest doesn't spread out. */
+function roomForSwitch() {
+  const there = parts.header.find(".theme-switch").length > 0;
+  const place = editor.Css.getRule(".site-header")?.getStyle()["justify-content"] ?? "space-between";
+  const set = (name, side, on) => {
+    const rule = editor.Css.getRule(name);
+    if (!rule) return;
+    const { [side]: _, ...rest } = rule.getStyle();
+    rule.setStyle(on ? { ...rest, [side]: "auto" } : rest);
+  };
+  set(".site-name", "margin-right", there && place === "space-between");
+  const centered = editor.Css.getRule(".site-menu")?.getStyle()["margin-left"] === "auto";
+  set(".theme-switch", "margin-left", there && place !== "space-between" && !centered);
 }
 
 function openMenu() {

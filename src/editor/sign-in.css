@@ -45,3 +45,4 @@ button:hover { opacity: .9; }
 .three .held { background: #ffb347; transform: translateY(-14px) rotate(-5deg); box-shadow: 0 16px 34px #1b233040; }
 
 @media (max-width: 860px) { body { grid-template-columns: 1fr; } .art { display: none; } .brand { margin-bottom: 40px; } }
+.hint { color: var(--soft); font-size: .9375rem; margin: -8px 0 16px; }

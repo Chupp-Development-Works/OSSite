@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { otherTheme } from "./dark.js";
 import { SiteError } from "./errors.js";
 import { escapeHtml, mapLinks } from "./links.js";
 import { ASSET_TYPES } from "./store.js";
@@ -8,6 +9,7 @@ const TYPES = { ...ASSET_TYPES, html: "text/html; charset=utf-8", css: "text/css
 export const contentType = (name) => TYPES[name.slice(name.lastIndexOf(".") + 1)] ?? "application/octet-stream";
 
 const MENU = readFileSync(new URL("./menu.js", import.meta.url));
+const THEME = readFileSync(new URL("./theme.js", import.meta.url));
 const MARK = "Made by OSSite. It replaces this folder every time you export.\n";
 
 /**
@@ -30,6 +32,9 @@ export function build(site, { clean = false } = {}) {
   // A header that stays at the top would cover the start of the place that a link leads to.
   const covered = /\.site-header\s*\{[^}]*position:\s*sticky/.test(site.read("styles.css"));
   const smooth = info.smooth && `<style>html{scroll-behavior:smooth${covered ? ";scroll-padding-top:80px" : ""}}@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}</style>`;
+  // In the page itself, as a file of its own would arrive after the first theme was drawn.
+  const other = info.themes && otherTheme(site.read("styles.css"), custom);
+  const themes = other && `<style id="other-theme" data-theme="${other.theme}" media="(prefers-color-scheme: ${other.theme})">${other.css}</style>${info.themes === "button" ? '\n<script src="theme.js"></script>' : ""}`;
   const menu = /\bclass="[^"]*\b(?:menu-toggle|menu-folder)\b/.test(header + footer);
   // What the editor shows for an image that nobody chose yet. Visitors would see a gray box.
   const withoutEmpty = (html) => html.replace(/<img\b[^>]*\ssrc="data:image\/svg\+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMDAiIHZpZXdCb3g9IjAgMCAyNCAyNCIgc3R5bGU9[^>]*>/g, "");
@@ -65,6 +70,7 @@ export function build(site, { clean = false } = {}) {
       smooth,
       '<link rel="stylesheet" href="styles.css">',
       custom.trim() && '<link rel="stylesheet" href="custom.css">',
+      themes,
       menu && '<script src="menu.js" defer></script>',
       head,
       "</head>",
@@ -84,6 +90,7 @@ export function build(site, { clean = false } = {}) {
   files.set("styles.css", () => Buffer.from(css));
   if (custom.trim()) files.set("custom.css", () => Buffer.from(custom));
   if (menu) files.set("menu.js", () => MENU);
+  if (info.themes === "button") files.set("theme.js", () => THEME);
   for (const name of site.assets()) files.set(`assets/${name}`, () => readFileSync(site.assetPath(name)));
   return { files, broken };
 }

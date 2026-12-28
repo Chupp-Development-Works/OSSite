@@ -7,6 +7,7 @@ export const MIN_PASSWORD = 12;
 const SESSION = "ossite_session";
 const STATE = "ossite_state";
 const WEEK = 7 * 24 * 60 * 60 * 1000;
+const INVITE = WEEK;
 const WINDOW = 15 * 60 * 1000;
 const EMAIL = /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/;
 
@@ -31,6 +32,16 @@ const same = (a, b) => timingSafeEqual(digest(a), digest(b));
 const cookie = (request, name) => new RegExp(`(?:^|;\\s*)${name}=([^;]*)`).exec(request.headers.cookie ?? "")?.[1] ?? "";
 const json = (part) => JSON.parse(Buffer.from(part, "base64url").toString());
 const now = () => Date.now();
+const lock = (password, salt = randomBytes(16).toString("hex")) => ({ salt, hash: scryptSync(password, salt, 32).toString("hex") });
+/** What a password is compared with when there's no such person, so that both take as long. */
+const NOBODY = lock(randomBytes(16).toString("hex"));
+const checkPassword = (password) => {
+  if (typeof password !== "string" || password.length < MIN_PASSWORD) throw new SiteError(`The password needs at least ${MIN_PASSWORD} characters.`, 400, "short");
+  if (password.length > 1000) throw new SiteError("That password is too long.");
+};
+
+/** Changes with someone's own password, so that their old sessions end. */
+const markOf = ({ hash }) => digest(hash).toString("hex").slice(0, 16);
 
 /** Cloudflare Access sends a signed note with every request it lets through. */
 function readNote(note) {
@@ -54,6 +65,9 @@ export class Auth {
     this.providers = Object.fromEntries(Object.entries(PROVIDERS).map(([name, one]) => [name, { ...one, ...endpoints[name] }]));
     this.certsAt = endpoints.certs ?? ((team) => `https://${team}.cloudflareaccess.com/cdn-cgi/access/certs`);
     this.config = this.file && existsSync(this.file) ? JSON.parse(readFileSync(this.file, "utf8")) : {};
+    // Before 0.12 this was a list of addresses, and everyone on it could change everything.
+    const { allow, ...config } = this.config;
+    this.config = { ...config, people: config.people ?? (allow ?? []).map((email) => ({ email, manages: true })) };
     this.key = this.sessionKey();
     this.certs = new Map();
     this.attempts = new Map();
@@ -79,13 +93,13 @@ export class Auth {
   // What's switched on
 
   methods(config = this.config) {
-    const { url, allow = [], google, discord, access } = config;
-    const ready = (one) => Boolean(url && allow.length && one?.id && one.secret);
+    const { url, people = [], google, discord, access } = config;
+    const ready = (one) => Boolean(url && people.length && one?.id && one.secret);
     return {
       access: Boolean(access?.team && access.aud),
       google: ready(google),
       discord: ready(discord),
-      password: !config.passwordOff && Boolean(config.password || this.startPassword),
+      password: !config.passwordOff && Boolean(config.password || this.startPassword || people.some((one) => one.password)),
     };
   }
 
@@ -98,11 +112,30 @@ export class Auth {
     return digest(config.password?.hash ?? this.startPassword).toString("hex").slice(0, 16);
   }
 
+  find(email, config = this.config) {
+    const address = String(email ?? "").toLowerCase();
+    return (address && config.people.find((one) => one.email === address)) || null;
+  }
+
   valid(person, config = this.config) {
     if (!person || !this.methods(config)[person.method]) return false;
+    if (person.method === "password" && person.email) {
+      const { password } = this.find(person.email, config) ?? {};
+      return Boolean(password) && person.mark === markOf(password);
+    }
     if (person.method === "password") return person.mark === this.passwordMark(config);
     if (person.method === "access") return person.aud === config.access.aud && person.team === config.access.team;
-    return config.allow.includes(person.email);
+    return Boolean(this.find(person.email, config));
+  }
+
+  /**
+   * Whether someone may change who gets in, and the Cloudflare account. The main password can, and
+   * so can everyone Cloudflare Access lets in, unless the list of people says otherwise.
+   */
+  manages(person, config = this.config) {
+    if (person.method === "none" || (person.method === "password" && !person.email)) return true;
+    const known = this.find(person.email, config);
+    return known ? known.manages === true : person.method === "access";
   }
 
   // Who's asking
@@ -201,10 +234,19 @@ export class Auth {
     return true;
   }
 
+  /** Who has this password, or null. Without an address, it's about the main one. */
+  withPassword(email, given) {
+    if (!email) return this.passwordIs(given) ? this.passwordPerson() : null;
+    const { password } = this.find(email) ?? {};
+    const { salt, hash } = password ?? NOBODY;
+    const right = same(lock(given, salt).hash, hash);
+    return right && password && this.methods().password ? { method: "password", email: email.toLowerCase(), mark: markOf(password) } : null;
+  }
+
   passwordIs(given) {
     if (!this.methods().password) return false;
     const { password } = this.config;
-    return password ? same(scryptSync(given, password.salt, 32).toString("hex"), password.hash) : same(given, this.startPassword);
+    return password ? same(scryptSync(given, password.salt, 32).toString("hex"), password.hash) : Boolean(this.startPassword) && same(given, this.startPassword);
   }
 
   callback(name, config = this.config) {
@@ -247,17 +289,85 @@ export class Auth {
     }
     const person = { method: name, email: String(user.email || "").toLowerCase(), name: String(user.name ?? "").slice(0, 80) };
     if (!person.email || !this.valid(person)) return problem("not_allowed");
+    if (this.find(person.email).invite) this.changePerson(person.email, { invite: undefined });
     return { to: "/", cookies: [clear, this.startSession(request, person)] };
+  }
+
+  // People
+
+  /** Someone can only be invited when there's a way to sign in, or the owner would be locked out. */
+  invites() {
+    const { google, discord } = this.methods();
+    return this.required() && (!this.config.passwordOff || google || discord);
+  }
+
+  people(person) {
+    return {
+      invites: this.invites(), required: this.required(), access: this.methods().access, url: this.config.url ?? "",
+      people: this.config.people.map(({ email, manages, password, invite }) => ({ email, manages: manages === true, password: Boolean(password), invited: invite?.until > now() ? invite.until : 0, you: email === String(person.email ?? "").toLowerCase() })),
+    };
+  }
+
+  changePerson(email, change) {
+    if (!this.find(email)) throw new SiteError("That person isn't on the list any more.", 404, "missing_person");
+    this.save({ ...this.config, people: this.config.people.map((one) => (one.email === email ? { ...one, ...change } : one)) });
+  }
+
+  addPerson({ email, manages }) {
+    const address = String(email ?? "").trim().toLowerCase();
+    if (!EMAIL.test(address) || address.length > 254) throw new SiteError("That isn't an email address.");
+    if (this.find(address)) throw new SiteError(`${address} is on the list already.`, 409, "there_already");
+    this.save({ ...this.config, people: [...this.config.people, { email: address, manages: manages === true }] });
+    return address;
+  }
+
+  setManages(person, email, manages) {
+    if (email === String(person.email ?? "").toLowerCase()) throw new SiteError("You can't change what you may do yourself. Ask someone else who manages this.", 409, "yourself");
+    this.changePerson(email, { manages: manages === true });
+  }
+
+  removePerson(person, email) {
+    if (!this.find(email)) throw new SiteError("That person isn't on the list any more.", 404, "missing_person");
+    if (email === String(person.email ?? "").toLowerCase()) throw new SiteError("You can't take yourself off the list. Ask someone else who manages this.", 409, "yourself");
+    const next = { ...this.config, people: this.config.people.filter((one) => one.email !== email) };
+    if (this.required() && !this.required(next)) throw new SiteError("Nobody could sign in any more after this.", 409, "lockout");
+    this.save(next);
+  }
+
+  /** A link that works once, for a week. Only its digest is kept, so the file can't let anyone in. */
+  invite(email) {
+    if (!this.invites()) {
+      throw new SiteError(this.required() ? "People only sign in with Cloudflare now, so add them to your Access policy there. To invite people here, switch on Password, Google or Discord." : "Set up how you sign in yourself first, in Sign-in settings.", 409, "no_invites");
+    }
+    const token = randomBytes(32).toString("hex");
+    this.changePerson(email, { invite: { mark: digest(token).toString("hex"), until: now() + INVITE } });
+    return token;
+  }
+
+  invited(token) {
+    if (!this.invites()) return null;
+    const mark = digest(token).toString("hex");
+    return this.config.people.find((one) => one.invite?.until > now() && same(one.invite.mark, mark)) ?? null;
+  }
+
+  /** Someone chose a password through an invitation, which is used up by that. */
+  accept(token, given) {
+    const person = this.invited(token);
+    if (!person || this.config.passwordOff) return null;
+    checkPassword(given);
+    const password = lock(given);
+    this.changePerson(person.email, { password, invite: undefined });
+    return { method: "password", email: person.email, mark: markOf(password) };
   }
 
   // Settings
 
   /** For the editor. Secrets only go in, never out. */
   async settings(request) {
-    const { open = false, url = "", allow = [], google, discord, access } = this.config;
+    const { open = false, url = "", google, discord, access } = this.config;
     const found = await this.detect(request);
     return {
-      open: open || !this.required(), url, allow: allow.join("\n"), methods: this.methods(),
+      open: open || !this.required(), url, people: this.config.people.length, methods: this.methods(),
       google: { id: google?.id ?? "", secret: Boolean(google?.secret) }, discord: { id: discord?.id ?? "", secret: Boolean(discord?.secret) },
       access: { team: access?.team ?? "", aud: access?.aud ?? "" }, detected: found && { team: found.team, aud: found.aud },
     };
@@ -275,9 +385,6 @@ export class Auth {
       if (address.protocol !== "https:" && address.hostname !== "localhost") throw new SiteError("The address people open has to start with https://. Google and Discord ask for that.");
     }
     next.url = address?.origin ?? "";
-    next.allow = [...new Set(text(given.allow).toLowerCase().split(/[\s,;]+/).filter(Boolean))];
-    const odd = next.allow.find((one) => !EMAIL.test(one));
-    if (odd) throw new SiteError(`${odd} isn't an email address.`);
 
     for (const name of Object.keys(PROVIDERS)) {
       const { on, id, secret } = given[name] ?? {};
@@ -289,7 +396,7 @@ export class Auth {
       const { label } = PROVIDERS[name];
       if (!next[name].id || !next[name].secret) throw new SiteError(`${label} needs both its client ID and its client secret.`);
       if (!next.url) throw new SiteError(`${label} needs the address people open OSSite at.`);
-      if (!next.allow.length) throw new SiteError(`Add the email addresses that may sign in with ${label}. Without them, nobody can.`);
+      if (!next.people.length) throw new SiteError(`Add the people who may sign in with ${label} first, with the button People. Without them, nobody can.`);
     }
 
     if (given.access?.on) {
@@ -303,9 +410,8 @@ export class Auth {
     const { on: passwordOn, value: password = "" } = given.password ?? {};
     next.passwordOff = !passwordOn;
     if (passwordOn && password) {
-      if (password.length < MIN_PASSWORD) throw new SiteError(`The password needs at least ${MIN_PASSWORD} characters.`);
-      const salt = randomBytes(16).toString("hex");
-      next.password = { salt, hash: scryptSync(password, salt, 32).toString("hex") };
+      checkPassword(password);
+      next.password = lock(password);
     }
     if (passwordOn && !next.password && !this.startPassword) throw new SiteError("Choose a password.");
 
@@ -327,6 +433,11 @@ export class Auth {
         start = this.startSession(request, session);
       }
     }
+    this.save(next);
+    return start;
+  }
+
+  save(next) {
     if (!this.file) throw new SiteError("This copy of OSSite has no place to keep this.", 500);
     try {
       this.keep(this.file, JSON.stringify(next, null, 2) + "\n");
@@ -334,6 +445,5 @@ export class Auth {
       throw new SiteError(`OSSite can't write to ${this.folder}. With Docker, run "bash install/docker.sh" again.`, 500, "read_only");
     }
     this.config = next;
-    return start;
   }
 }

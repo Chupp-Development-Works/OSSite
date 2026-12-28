@@ -9,7 +9,7 @@ import { Connection } from "./connection.js";
 import { SiteError } from "./errors.js";
 import { githubProjects } from "./github.js";
 import { goBack, publish, versions } from "./publish.js";
-import { signInPage } from "./sign-in.js";
+import { invitePage, signInPage } from "./sign-in.js";
 import { MAX_ASSET } from "./store.js";
 import { templates } from "./templates.js";
 import { tidyHtml } from "./tidy.js";
@@ -160,9 +160,9 @@ export function createApp({ sites, hosts = [], password = "", data = "", endpoin
   const home = () => ({ sites: sites.list(), deleted: sites.deleted(), brands: sites.brands(), version });
 
   const summary = (id, site) => {
-    const { pages, name, icon, colors, project } = site.info();
+    const { pages, name, icon, colors, project, themes } = site.info();
     return {
-      id, name, icon, colors, project, pages, version, templates: Object.keys(templates), previewBase: `${previews}${id}/`, folder: site.root,
+      id, themes, name, icon, colors, project, pages, version, templates: Object.keys(templates), previewBase: `${previews}${id}/`, folder: site.root,
       assets: site.assets(),
       saved: site.saved(),
       publishing: connection.summary(),
@@ -215,11 +215,15 @@ export function createApp({ sites, hosts = [], password = "", data = "", endpoin
 
   async function api(request, url, person, setCookie) {
     const [, , area, name, ...rest] = url.pathname.split("/").map(decodeURIComponent);
+    // Someone who only edits sites can't let others in, or change where the websites go.
+    if (["sign-in", "people", "invites", "cloudflare"].includes(area) && !auth.manages(person)) {
+      throw new SiteError(area === "cloudflare" ? "Ask someone who manages this OSSite to connect or disconnect Cloudflare." : "Only people who manage this OSSite can do that.", 403, "not_yours");
+    }
     if (area === "sites" && rest.length) return siteApi(request, name, rest);
     const route = `${request.method} ${area}${name ? "/:name" : ""}${rest.length ? "/more" : ""}`;
     switch (route) {
       case "GET home": return home();
-      case "GET me": return { version, person: { method: person.method, name: person.email || person.name || "" } };
+      case "GET me": return { version, manages: auth.manages(person), person: { method: person.method, name: person.email || person.name || "" } };
       case "POST sites": return { id: sites.create(await readJson(request)) };
       case "PATCH sites/:name": return sites.change(name, await readJson(request)), home();
       case "DELETE sites/:name": {
@@ -245,6 +249,14 @@ export function createApp({ sites, hosts = [], password = "", data = "", endpoin
         setCookie(await auth.change(request, person, await readJson(request)));
         return auth.settings(request);
       }
+      case "GET people": return auth.people(person);
+      case "POST people": {
+        const email = auth.addPerson(await readJson(request));
+        return { invite: auth.invites() ? auth.invite(email) : "", email, ...auth.people(person) };
+      }
+      case "PATCH people/:name": return auth.setManages(person, name, (await readJson(request)).manages), auth.people(person);
+      case "DELETE people/:name": return auth.removePerson(person, name), auth.people(person);
+      case "POST invites/:name": return { invite: auth.invite(name), email: name, ...auth.people(person) };
       case "DELETE session": {
         setCookie(auth.endSession(request));
         return { to: person.method === "access" ? "/cdn-cgi/access/logout" : "/sign-in" };
@@ -299,15 +311,38 @@ export function createApp({ sites, hosts = [], password = "", data = "", endpoin
     const person = await auth.who(request);
     if (path === "/sign-in") {
       if (person) return move("/");
-      const page = (status, problem) => send(status, signInPage({ methods: auth.methods(), url: auth.config.url, problem }), { "content-type": "text/html; charset=utf-8", "content-security-policy": SIGN_IN_POLICY });
+      const page = (status, problem, email) => send(status, signInPage({ methods: auth.methods(), people: auth.config.people.some((one) => one.password), url: auth.config.url, problem, email }), { "content-type": "text/html; charset=utf-8", "content-security-policy": SIGN_IN_POLICY });
       if (reading) return page(200, url.searchParams.get("problem"));
       if (request.method !== "POST") return plain(405, "This address can only be opened.");
       const place = request.headers["sec-fetch-site"];
       if (place && place !== "same-origin") return plain(403, "Open the sign-in page itself.");
-      const given = new URLSearchParams((await readBody(request, 10_000)).toString()).get("password") ?? "";
-      if (!auth.mayTry(request)) return page(429, "too_many");
-      if (!auth.passwordIs(given)) return page(401, "password");
-      return move("/", [auth.startSession(request, auth.passwordPerson())]);
+      const given = new URLSearchParams((await readBody(request, 10_000)).toString());
+      const email = (given.get("email") ?? "").trim();
+      if (!auth.mayTry(request)) return page(429, "too_many", email);
+      const found = auth.withPassword(email, given.get("password") ?? "");
+      if (!found) return page(401, email ? "password" : "main_password", email);
+      return move("/", [auth.startSession(request, found)]);
+    }
+    const [, invite] = /^\/invite\/([0-9a-f]{64})$/.exec(path) ?? [];
+    if (invite) {
+      const page = (status, problem) => {
+        const invited = auth.invited(invite);
+        return send(invited ? status : 404, invitePage({ person: invited, methods: auth.methods(), password: !auth.config.passwordOff, problem }), { "content-type": "text/html; charset=utf-8", "content-security-policy": SIGN_IN_POLICY });
+      };
+      if (reading) return page(200);
+      if (request.method !== "POST") return plain(405, "This address can only be opened.");
+      const place = request.headers["sec-fetch-site"];
+      if (place && place !== "same-origin") return plain(403, "Open the invitation itself.");
+      const given = new URLSearchParams((await readBody(request, 10_000)).toString());
+      if (given.get("password") !== given.get("again")) return page(400, "not_same");
+      let invited;
+      try {
+        invited = auth.accept(invite, given.get("password"));
+      } catch (error) {
+        if (error.code === "short") return page(400, "short");
+        throw error;
+      }
+      return invited ? move("/", [auth.startSession(request, invited)]) : page(404);
     }
     const [, provider, back] = /^\/sign-in\/(\w+)(\/callback)?$/.exec(path) ?? [];
     if (reading && isProvider(provider)) {

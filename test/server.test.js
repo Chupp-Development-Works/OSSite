@@ -324,7 +324,7 @@ test("connecting Cloudflare checks the token and keeps it out of the site", asyn
 
 // Sign-in
 
-const mine = { open: false, url: "https://edit.example.com", allow: "me@example.com" };
+const mine = { open: false, url: "https://edit.example.com" };
 const on = (more) => ({ ...mine, password: { on: true }, ...more });
 const team = "my-team";
 const aud = "ab".repeat(32);
@@ -357,7 +357,8 @@ test("Google and Discord only let in the people on the list", async (t) => {
   const app = await start(t, { password: "correct horse battery", data: dataFolder(t), endpoints });
   const host = { host: "edit.example.com" };
   const google = { on: true, id: "id", secret: "the-secret" };
-  assert.equal((await app.shared("PUT", "sign-in", on({ google, allow: "" }))).status, 400, "a list is needed");
+  assert.equal((await app.shared("PUT", "sign-in", on({ google }))).status, 400, "a list is needed");
+  assert.equal((await app.shared("POST", "people", { email: "Me@example.com" })).json().people[0].email, "me@example.com");
   const saved = await app.shared("PUT", "sign-in", on({ google, discord: google }));
   assert.equal(saved.status, 200);
   assert.doesNotMatch(saved.text, /the-secret/);
@@ -382,7 +383,7 @@ test("Google and Discord only let in the people on the list", async (t) => {
   assert.equal((await enter("google")).to, "/sign-in?problem=not_allowed", "an unverified address proves nothing");
   assert.equal((await app.ask("/sign-in/google")).headers.location, "https://edit.example.com/sign-in/google", "it starts on the address it ends on");
 
-  await app.shared("PUT", "sign-in", on({ google, allow: "new@example.com" }));
+  await app.shared("DELETE", "people/me%40example.com");
   assert.equal((await app.ask("/", { headers: { cookie } })).status, 303, "taken off the list, so signed out");
 });
 
@@ -425,6 +426,84 @@ test("a new password signs out the others, and switching sign-in off keeps other
   assert.equal((await app.ask("/api/sign-in", { method: "PUT", headers, body: { open: true } })).status, 200);
   assert.equal((await app.ask("/")).status, 200);
   assert.equal((await app.ask("/", { headers: { host: "evil.example" } })).status, 403);
+});
+
+/** Signs in by an invitation, and returns what that person can send. */
+async function enterBy(app, invite, password = "a password of my own") {
+  const answer = await app.ask(`/invite/${invite}`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ password, again: password }).toString() });
+  const headers = { cookie: cookieOf(answer), "x-ossite-page": app.token, "content-type": "application/json" };
+  return { answer, as: (method, path, body) => app.ask(`/api/${path}`, { method, body, headers }) };
+}
+
+test("an invitation works once, and gives someone a password of their own", async (t) => {
+  const data = dataFolder(t);
+  const app = await start(t, { password: "correct horse battery", data });
+  const { invite, email } = (await app.shared("POST", "people", { email: " Friend@Example.com " })).json();
+  assert.equal(email, "friend@example.com");
+  assert.ok(!readFileSync(join(data, "sign-in.json"), "utf8").includes(invite), "the file can't let anyone in");
+  const page = await app.ask(`/invite/${invite}`);
+  assert.match(page.text, /friend@example\.com/);
+  const post = (body, headers = {}) => app.ask(`/invite/${invite}`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", ...headers }, body: new URLSearchParams(body).toString() });
+  assert.equal((await post({ password: "short", again: "short" })).status, 400);
+  assert.equal((await post({ password: "a password of my own", again: "another one, longer" })).status, 400);
+  assert.equal((await post({ password: "a password of my own", again: "a password of my own" }, { "sec-fetch-site": "cross-site" })).status, 403);
+  const { answer, as } = await enterBy(app, invite);
+  assert.equal(answer.headers.location, "/");
+  assert.equal((await as("GET", "me")).json().person.name, "friend@example.com");
+  assert.equal((await enterBy(app, invite)).answer.status, 404, "a second time");
+  assert.equal((await app.ask(`/invite/${"0".repeat(64)}`)).status, 404);
+
+  const enter = (body) => app.ask("/sign-in", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(body).toString() });
+  assert.equal((await enter({ email: "FRIEND@example.com", password: "a password of my own" })).status, 303);
+  for (const wrong of [{ email: "friend@example.com", password: "correct horse battery" }, { email: "", password: "a password of my own" }, { email: "nobody@example.com", password: "a password of my own" }]) assert.equal((await enter(wrong)).status, 401, JSON.stringify(wrong));
+  assert.equal((await enter({ email: "", password: "correct horse battery" })).status, 303, "the main one still works");
+
+  const again = (await app.shared("POST", "invites/friend%40example.com")).json().invite;
+  await enterBy(app, again, "yet another password");
+  assert.equal((await as("GET", "me")).status, 401, "a new password ends the old session");
+});
+
+test("someone who only edits sites can't let others in", async (t) => {
+  const app = await start(t, { password: "correct horse battery", data: dataFolder(t) });
+  const { invite } = (await app.shared("POST", "people", { email: "friend@example.com" })).json();
+  const { as } = await enterBy(app, invite);
+  assert.equal((await as("GET", "sites/site/pages/index")).status, 200);
+  for (const [method, path, body] of [["GET", "people"], ["POST", "people", { email: "x@example.com" }], ["PATCH", "people/friend%40example.com", { manages: true }], ["DELETE", "people/friend%40example.com"], ["POST", "invites/friend%40example.com"], ["GET", "sign-in"], ["PUT", "sign-in", { open: true }], ["POST", "cloudflare", {}], ["DELETE", "cloudflare"]]) {
+    assert.equal((await as(method, path, body)).json().code, "not_yours", `${method} ${path}`);
+  }
+  assert.equal((await app.shared("PATCH", "people/friend%40example.com", { manages: true })).status, 200);
+  assert.equal((await as("GET", "people")).status, 200);
+  assert.equal((await as("DELETE", "people/friend%40example.com")).json().code, "yourself");
+  assert.equal((await as("PATCH", "people/friend%40example.com", { manages: false })).json().code, "yourself");
+  await app.shared("DELETE", "people/friend%40example.com");
+  assert.equal((await as("GET", "me")).status, 401, "taken off the list, so signed out");
+});
+
+test("the list decides what someone from Cloudflare may do", async (t) => {
+  const { note, endpoints } = await outside(t);
+  const app = await start(t, { password: "correct horse battery", data: dataFolder(t), endpoints });
+  await app.shared("PUT", "sign-in", on({ access: { on: true, team, aud } }));
+  const as = (method, path) => app.ask(`/api/${path}`, { method, headers: { "x-ossite-page": app.token, "cf-access-jwt-assertion": note({ email: "Me@example.com" }) } });
+  assert.equal((await as("GET", "people")).status, 200, "as before, when they're not on it");
+  await app.shared("POST", "people", { email: "me@example.com" });
+  assert.equal((await as("GET", "people")).status, 403);
+  assert.equal((await as("GET", "home")).status, 200);
+});
+
+test("nobody is invited while nobody has to sign in", async (t) => {
+  const app = await start(t, { data: dataFolder(t) });
+  const { invite, required } = (await app.shared("POST", "people", { email: "friend@example.com" })).json();
+  assert.deepEqual([invite, required], ["", false]);
+  assert.equal((await app.shared("POST", "invites/friend%40example.com")).json().code, "no_invites");
+  assert.equal((await app.ask("/")).status, 200, "the owner still gets in");
+});
+
+test("the list of addresses from before keeps what it could do", async (t) => {
+  const data = dataFolder(t);
+  writeFileSync(join(data, "sign-in.json"), JSON.stringify({ url: "https://edit.example.com", allow: ["me@example.com"], google: { id: "a", secret: "b" } }));
+  const app = await start(t, { password: "correct horse battery", data });
+  assert.deepEqual((await app.shared("GET", "people")).json().people, [{ email: "me@example.com", manages: true, password: false, invited: 0, you: false }]);
+  assert.equal((await app.shared("GET", "sign-in")).json().methods.google, true);
 });
 
 test("projects come from GitHub, without forks and private ones", async (t) => {

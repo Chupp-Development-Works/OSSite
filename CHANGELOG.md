@@ -3,6 +3,13 @@
 Copies of OSSite read this file to see if there's a newer version. Add each version at the top, with
 the same number as in `package.json`.
 
+## 0.12.0
+
+- Invite people: add their email address under **People**, and send them the link. They sign in with Google, Discord or a password of their own
+- Choose for each person whether they only edit sites, or also manage people, sign-in and the Cloudflare account
+- The list of email addresses in **Sign-in settings** is now under **People**. Everyone on it can do what they could before
+- A dark and a light theme for your sites, under **Branding**. It turns the colors around and leaves images alone, and visitors can get a button to choose
+
 ## 0.11.0
 
 - Work on as many sites as you like. OSSite now opens with a list of them, and your current site is in it

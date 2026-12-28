@@ -13,12 +13,12 @@ Make as many sites as you like. Each one is a plain folder of files. You can rea
 - [What it does](#what-it-does)
 - [Install](#install): [on your computer](#on-your-computer), [with Docker](#with-docker), [on a server](#on-a-server), [first steps](#first-steps)
 - [Your sites](#your-sites): [brands](#brands)
-- [Edit your site](#edit-your-site): [build a page](#build-a-page), [branding](#branding), [pages](#pages), [menu](#menu), [header and footer](#header-and-footer), [styles](#styles), [images](#images), [your own code](#your-own-code)
+- [Edit your site](#edit-your-site): [build a page](#build-a-page), [branding](#branding), [dark and light theme](#dark-and-light-theme), [pages](#pages), [menu](#menu), [header and footer](#header-and-footer), [styles](#styles), [images](#images), [your own code](#your-own-code)
 - [Your site's folder](#your-sites-folder)
 - [Export it](#export-it)
 - [Publish to Cloudflare Pages](#publish-to-cloudflare-pages)
 - [Open it from another machine](#open-it-from-another-machine)
-- [Sign-in](#sign-in): [Cloudflare](#cloudflare), [Google](#google), [Discord](#discord), [no sign-in](#no-sign-in)
+- [Sign-in](#sign-in): [Cloudflare](#cloudflare), [people](#people), [Google](#google), [Discord](#discord), [no sign-in](#no-sign-in)
 - [Update OSSite](#update-ossite)
 - [Troubleshooting](#troubleshooting)
 - [Work on it locally](#work-on-it-locally)
@@ -43,7 +43,8 @@ Make as many sites as you like. Each one is a plain folder of files. You can rea
 - Lets you edit the HTML of anything, and takes your own CSS and JavaScript
 - Exports a finished site that works on any web host
 - Publishes to Cloudflare Pages with one button
-- Lets people sign in with Cloudflare, Google, Discord or a password
+- Gives your sites a dark and a light theme, made from your own colors
+- Lets you invite people, who sign in with Cloudflare, Google, Discord or a password
 - Loads nothing from the internet, and sends nothing about you or your site to anyone. There are two exceptions, and you decide about both: when you get your projects from GitHub, and [once a day to look for a new version](#update-ossite).
 
 ## Install
@@ -115,7 +116,7 @@ OSSite opens with all your sites. Select one to work on it, and **All sites** at
 - **Make a copy** makes a new site from it. The copy isn't published, and has no web address yet.
 - **Delete** moves it to **Deleted** in the sidebar. You can put it back from there, or delete it for good. If it's published, the website stays on the internet until you [take it offline](#publish-to-cloudflare-pages).
 
-All sites use the same Cloudflare account and the same sign-in, so everyone who can sign in can edit all of them.
+All sites use the same Cloudflare account and the same sign-in, so everyone who can sign in can edit all of them. See [People](#people).
 
 ### Brands
 
@@ -181,6 +182,21 @@ Select a section and **Save to use again** in its toolbar. It's then on the **Ad
 **Branding** has your site's name, logo, favicon, colors, fonts and sizes. The favicon is the small icon in the browser tab. The colors apply to every page. Pick a set, or choose your own five, and the rest are mixed from them.
 
 The font Hanken Grotesk is copied to your site's folder when you choose it, with its license. The other fonts are ones that visitors already have, so nothing is loaded from another website.
+
+### Dark and light theme
+
+**Dark and light theme**, under **Branding**, gives a site a second set of colors. A light site gets a dark theme, and a dark one gets a light theme.
+
+- **As the visitor's device is set** shows the one that someone's phone or computer asks for.
+- **As the device is set, with a button to switch** also puts a button in the header, and remembers what they choose.
+
+The second theme is made from your own colors each time you publish, so there's nothing to keep up to date. These stay the way they are:
+
+- images, and sections with a picture behind them
+- buttons and boxes in a strong color, such as orange or blue
+- colors you wrote in the HTML of a page itself, and CSS of your own that already has `prefers-color-scheme` in it
+
+The editor shows your own colors. **Preview** shows the theme that your device is set to. A dark logo without a background is hard to see on a dark page, so use one that works on both.
 
 ### Pages
 
@@ -306,6 +322,18 @@ Without HTTPS, the password isn't encrypted on its way, so only do this on a net
 
 Your account is at the bottom left. Select it, then **Sign-in settings**. Each way to sign in has its own switch, and you can use several at once. OSSite won't let you switch off the one you're signed in with until you've signed in another way, so you can't lock yourself out.
 
+### People
+
+Select your account, then **People**. Add someone's email address, and send them the link you get. They choose a password there, or continue with Google or Discord if you've set those up. OSSite doesn't send emails, so that part is yours.
+
+- A link works once, for a week. For a new one, or when someone forgot their password, select **Invite link** or **Reset password** next to their name.
+- **Edit sites** lets someone change and publish all sites. **Manage everything** also lets them add people, change how people sign in, and connect Cloudflare.
+- **Remove** signs them out right away.
+
+The main password is the one from `.env` or **Sign-in settings**. It works without an email address and can do everything, so keep it to yourself.
+
+Everyone that Cloudflare Access lets in can manage everything, unless they're on this list. Then what you chose here counts. If your address is behind Access, people you invite have to be in your policy there as well.
+
 ### Cloudflare
 
 For an address that's behind [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/).
@@ -321,12 +349,12 @@ OSSite checks Cloudflare's signature on every request, so someone on your networ
 
 1. Open OSSite at an address that starts with `https://`. Google doesn't accept others.
 2. In [Google Cloud](https://console.cloud.google.com/apis/credentials), create an OAuth client ID of the type **Web application**. Add the redirect URI that **Sign-in settings** shows.
-3. Copy the client ID and client secret to OSSite, and list the email addresses that may sign in.
+3. Copy the client ID and client secret to OSSite. Only the [people](#people) you've added can sign in.
 
 ### Discord
 
 1. In the [Discord developer portal](https://discord.com/developers/applications), create an application. Under **OAuth2**, add the redirect that **Sign-in settings** shows.
-2. Copy the client ID and client secret to OSSite, and list the email addresses that may sign in. It's the address of their Discord account, and it has to be verified.
+2. Copy the client ID and client secret to OSSite. Only the [people](#people) you've added can sign in. Use the address of their Discord account, which has to be verified.
 
 ### No sign-in
 
@@ -334,7 +362,7 @@ OSSite checks Cloudflare's signature on every request, so someone on your networ
 
 ### Locked out
 
-Delete `data/sign-in.json` and start OSSite again. The password in `.env` works again then.
+Delete `data/sign-in.json` and start OSSite again. The password in `.env` works again then. That also empties the list of people.
 
 ## Update OSSite
 
@@ -385,11 +413,12 @@ There are no packages to install. OSSite is plain JavaScript on Node.js, and [Gr
 | `src/store.js` | Reads and writes one site's folder |
 | `src/links.js` | Finds and renames links between pages |
 | `src/build.js` | Puts the finished site together |
-| `src/menu.js` | Opens and closes the menu on the finished site |
+| `src/dark.js` | Makes the other theme from a site's own colors |
+| `src/menu.js`, `src/theme.js` | Run on the finished site, for its menu and its theme button |
 | `src/publish.js` | Sends it to Cloudflare Pages |
 | `src/connection.js` | Connects your Cloudflare account |
 | `src/updates.js` | Looks for a new version |
-| `src/auth.js`, `src/sign-in.js` | Who may open the editor, and the page where they sign in |
+| `src/auth.js`, `src/sign-in.js` | Who may open the editor, the list of people, and the pages where they sign in |
 | `src/editor/` | The list of sites (`home.js`) and the editor (`editor.js`) in the browser. Add your own blocks in `blocks.js`, and ready-made sections in `sections.js` and `sections.css`, and the simple choices on the Style tab in `quick.js`. |
 | `starter/` | What a new site begins with |
 
