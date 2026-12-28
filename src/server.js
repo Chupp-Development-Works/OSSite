@@ -21,6 +21,7 @@ const EDITOR_FILES = {
   "/editor/editor.js": "./editor/editor.js",
   "/editor/blocks.js": "./editor/blocks.js",
   "/editor/brand.js": "./editor/brand.js",
+  "/editor/quick.js": "./editor/quick.js",
   "/editor/sections.js": "./editor/sections.js",
   "/editor/sections.css": "./editor/sections.css",
   "/editor/product.webp": "./editor/designs/product.webp",

@@ -64,7 +64,8 @@ img {
 .site-menu {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 24px;
+  align-items: center;
+  gap: 8px 32px;
 }
 
 .site-menu a {
@@ -80,6 +81,89 @@ img {
 .site-menu a[aria-current] {
   color: #1b2330;
   font-weight: 600;
+}
+
+.menu-folder {
+  position: relative;
+}
+
+.menu-folder summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 9px;
+  color: #56617a;
+  cursor: pointer;
+  list-style: none;
+}
+
+.menu-folder summary::-webkit-details-marker {
+  display: none;
+}
+
+.menu-folder summary::after {
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 0;
+  border-right: 2px solid;
+  border-bottom: 2px solid;
+  transform: rotate(45deg);
+  content: "";
+}
+
+.menu-folder summary:hover {
+  color: #1b2330;
+}
+
+.menu-folder:has([aria-current]) summary {
+  color: #1b2330;
+  font-weight: 600;
+}
+
+.menu-list {
+  position: absolute;
+  top: calc(100% + 16px);
+  right: 0;
+  z-index: 60;
+  display: grid;
+  gap: 2px;
+  min-width: 240px;
+  padding: 10px 10px 10px 10px;
+  border: 1px solid #dfe4ec;
+  border-radius: 16px;
+  background-color: #ffffff;
+  box-shadow: 0 24px 60px -20px #0d152659;
+}
+
+.site-menu .menu-list a {
+  padding: 11px 14px 11px 14px;
+  border-radius: 10px;
+}
+
+.site-menu .menu-list a:hover {
+  background-color: #f2f4f8;
+  text-decoration: none;
+}
+
+.menu-toggle {
+  display: none;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 1px solid #dfe4ec;
+  border-radius: 12px;
+  background-color: transparent;
+  color: #1b2330;
+  cursor: pointer;
+}
+
+.menu-toggle span {
+  display: block;
+  width: 20px;
+  height: 2px;
+  border-radius: 2px;
+  background-color: currentColor;
+  box-shadow: 0 -6px 0 currentColor, 0 6px 0 currentColor;
 }
 
 .site-footer {
@@ -161,6 +245,51 @@ img {
   width: 100%;
   aspect-ratio: 16 / 9;
   border: 0;
+}
+
+@media (max-width: 760px) {
+  .has-menu .menu-toggle {
+    display: grid;
+    place-items: center;
+  }
+  .has-menu .site-menu {
+    display: none;
+    flex: 1 0 100%;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    padding: 8px 0 8px 0;
+  }
+  .menu-open .site-menu {
+    display: flex;
+  }
+  .menu-open .menu-toggle {
+    background-color: #f2f4f8;
+  }
+  .has-menu .site-menu a, .has-menu .menu-folder summary {
+    padding: 15px 4px 15px 4px;
+    border-bottom: 1px solid #dfe4ec;
+    border-radius: 0;
+    font-size: 20px;
+  }
+  .has-menu .menu-list {
+    position: static;
+    min-width: 0;
+    padding: 4px 0 8px 20px;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background-color: transparent;
+  }
+  .has-menu .menu-list a {
+    font-size: 18px;
+  }
+  .has-menu .site-menu a.button {
+    margin: 16px 0 0 0;
+    border: 0;
+    border-radius: 10px;
+    text-align: center;
+  }
 }
 
 @media (max-width: 600px) {

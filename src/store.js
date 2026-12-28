@@ -117,7 +117,7 @@ export class Site {
       icon: String(info.icon ?? ""),
       colors: Object.fromEntries(Object.entries(info.colors ?? {}).filter(([, color]) => /^#[0-9a-f]{6}$/.test(color))),
       project: String(info.project ?? ""),
-      pages: pages.map((page) => ({ slug: page.slug, title: String(page.title ?? page.slug), description: String(page.description ?? "") })),
+      pages: pages.map((page) => ({ slug: page.slug, title: String(page.title ?? page.slug), description: String(page.description ?? ""), folder: String(page.folder ?? "") })),
     };
   }
 
@@ -173,7 +173,7 @@ export class Site {
     return { revision: this.revision(next) };
   }
 
-  addPage({ title, slug, menu, template = "blank" }) {
+  addPage({ title, slug, menu, folder = "", template = "blank" }) {
     const info = this.info();
     const name = line(title, "The page's name", 120);
     if (!name) throw new SiteError("Give the page a name.");
@@ -181,9 +181,10 @@ export class Site {
     checkSlug(slug);
     if (info.pages.some((page) => page.slug === slug)) throw new SiteError("There's already a page with that address.", 409, "taken");
     const heading = name.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+    const group = line(folder, "The folder", 60);
     this.write(["pages", `${slug}.html`], `<main>\n${templates[template](heading)}\n</main>\n`);
-    this.writeInfo({ ...info, pages: [...info.pages, { slug, title: name, description: "" }] });
-    if (menu) this.write(["blocks", "header.html"], addMenuLink(this.read("blocks", "header.html"), slug, name));
+    this.writeInfo({ ...info, pages: [...info.pages, { slug, title: name, description: "", folder: group }] });
+    if (menu) this.write(["blocks", "header.html"], addMenuLink(this.read("blocks", "header.html"), slug, name, group));
     return { slug };
   }
 
@@ -192,13 +193,20 @@ export class Site {
     return [...info.pages.map((page) => ["pages", `${page.slug}.html`]), ["blocks", "header.html"], ["blocks", "footer.html"]];
   }
 
-  updatePage(slug, { title, description, slug: next = slug }) {
+  updatePage(slug, { title, description, slug: next = slug, folder }) {
     const info = this.info();
     const page = this.find(info, slug);
     const name = line(title, "The page's name", 120);
     if (!name) throw new SiteError("Give the page a name.");
     page.title = name;
     page.description = line(description, "The description", 400);
+    if (folder !== undefined && line(folder, "The folder", 60) !== page.folder) {
+      page.folder = line(folder, "The folder", 60);
+      // A page that's in the menu moves along, to the dropdown with the folder's name.
+      const header = this.read("blocks", "header.html");
+      const without = removeMenuLinks(header, slug);
+      if (without !== header) this.write(["blocks", "header.html"], addMenuLink(without, slug, name, page.folder));
+    }
     if (next !== slug) {
       if (slug === "index") throw new SiteError("The home page keeps its address.");
       checkSlug(next);

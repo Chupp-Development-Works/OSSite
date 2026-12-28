@@ -4,9 +4,10 @@ import { SiteError } from "./errors.js";
 import { escapeHtml, mapLinks } from "./links.js";
 import { ASSET_TYPES } from "./store.js";
 
-const TYPES = { ...ASSET_TYPES, html: "text/html; charset=utf-8", css: "text/css; charset=utf-8" };
+const TYPES = { ...ASSET_TYPES, html: "text/html; charset=utf-8", css: "text/css; charset=utf-8", js: "text/javascript; charset=utf-8" };
 export const contentType = (name) => TYPES[name.slice(name.lastIndexOf(".") + 1)] ?? "application/octet-stream";
 
+const MENU = readFileSync(new URL("./menu.js", import.meta.url));
 const MARK = "Made by OSSite. It replaces this folder every time you export.\n";
 
 /**
@@ -26,6 +27,7 @@ export function build(site, { clean = false } = {}) {
   const custom = site.readOptional("custom.css");
   // It can be missing if the file was removed by hand.
   const icon = site.assets().includes(info.icon) && `assets/${info.icon}`;
+  const menu = /\bclass="[^"]*\b(?:menu-toggle|menu-folder)\b/.test(header + footer);
   const files = new Map();
   const broken = [];
   const address = (slug) => (clean ? (slug === "index" ? "./" : `./${slug}`) : `${slug}.html`);
@@ -55,6 +57,7 @@ export function build(site, { clean = false } = {}) {
       icon && `<link rel="icon" href="${icon}">`,
       '<link rel="stylesheet" href="styles.css">',
       custom.trim() && '<link rel="stylesheet" href="custom.css">',
+      menu && '<script src="menu.js" defer></script>',
       head,
       "</head>",
       '<body class="site">',
@@ -72,6 +75,7 @@ export function build(site, { clean = false } = {}) {
   const css = site.read("styles.css");
   files.set("styles.css", () => Buffer.from(css));
   if (custom.trim()) files.set("custom.css", () => Buffer.from(custom));
+  if (menu) files.set("menu.js", () => MENU);
   for (const name of site.assets()) files.set(`assets/${name}`, () => readFileSync(site.assetPath(name)));
   return { files, broken };
 }

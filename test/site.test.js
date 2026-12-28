@@ -124,8 +124,8 @@ test("export writes a site that works on any host", (t) => {
   site.saveSettings({ ...site.settings(), name: 'A "good" site', language: "es", css: "body { color: red; }", head: "<script>count()</script>" });
   site.updatePage("about", { title: "About", description: 'Us & "them"' });
   const result = exportSite(site);
-  assert.equal(result.files, 5);
-  assert.deepEqual(readdirSync(join(folder, "export")).sort(), [".ossite-export", "about.html", "assets", "custom.css", "index.html", "styles.css"]);
+  assert.equal(result.files, 6);
+  assert.deepEqual(readdirSync(join(folder, "export")).sort(), [".ossite-export", "about.html", "assets", "custom.css", "index.html", "menu.js", "styles.css"]);
   const about = read("export", "about.html");
   assert.match(about, /^<!doctype html>\n<html lang="es">/);
   assert.match(about, /<title>About - A &quot;good&quot; site<\/title>/);
@@ -274,4 +274,31 @@ test("every section a design uses is there, with its looks", () => {
   const css = readFileSync(new URL("../src/editor/sections.css", import.meta.url), "utf8") + readFileSync(new URL("../starter/styles.css", import.meta.url), "utf8");
   for (const design of designs) for (const part of design.parts) assert.ok(sections[part] && looks[design.look], part);
   for (const html of Object.values(sections)) for (const [, names] of html.matchAll(/class="([^"]+)"/g)) for (const name of names.split(" ")) assert.ok(css.includes(`.${name}`), name);
+});
+
+test("pages in a folder go in a dropdown of the menu", (t) => {
+  const { site, read } = newSite(t);
+  const header = () => read("blocks", "header.html");
+  site.addPage({ title: "Web & more", slug: "web", menu: true, folder: "Services" });
+  site.addPage({ title: "Print", slug: "print", menu: true, folder: "Services" });
+  site.addPage({ title: "Hidden", slug: "hidden", menu: false, folder: "Services" });
+  const folders = header().match(/<details class="menu-folder">[\s\S]*?<\/details>/g);
+  assert.equal(folders.length, 1);
+  assert.match(folders[0], /<summary>Services<\/summary>[\s\S]*web\.html">Web &amp; more<[\s\S]*print\.html/);
+  assert.doesNotMatch(header(), /hidden\.html/);
+  assert.equal(site.info().pages.find((one) => one.slug === "print").folder, "Services");
+
+  site.updatePage("print", { title: "Print", description: "", folder: "A & B" });
+  assert.match(header(), /<summary>A &amp; B<\/summary><div class="menu-list"><a href="print\.html">/);
+  site.updatePage("print", { title: "Print", description: "" });
+  assert.equal(site.info().pages.find((one) => one.slug === "print").folder, "A & B", "it stays when it isn't given");
+  site.updatePage("print", { title: "Print", description: "", folder: "" });
+  assert.doesNotMatch(header(), /A &amp; B/, "an empty dropdown goes away");
+  assert.match(header(), /<a href="print\.html">Print<\/a>/);
+  site.updatePage("web", { title: "Web", description: "", slug: "websites" });
+  assert.match(header(), /websites\.html/);
+  site.deletePage("websites");
+  assert.doesNotMatch(header(), /menu-folder/);
+  site.updatePage("hidden", { title: "Hidden", description: "", folder: "X" });
+  assert.doesNotMatch(header(), /hidden\.html/, "a page that isn't in the menu stays out");
 });

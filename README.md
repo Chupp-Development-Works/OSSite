@@ -12,7 +12,7 @@ Your site is a plain folder of files. You can read it, change it by hand, keep i
 
 - [What it does](#what-it-does)
 - [Install](#install): [on your computer](#on-your-computer), [with Docker](#with-docker), [on a server](#on-a-server), [first steps](#first-steps)
-- [Edit your site](#edit-your-site): [designs](#designs-and-sections), [branding](#branding), [pages](#pages), [header and footer](#header-and-footer), [styles](#styles), [images](#images), [your own code](#your-own-code)
+- [Edit your site](#edit-your-site): [build a page](#build-a-page), [branding](#branding), [pages](#pages), [menu](#menu), [header and footer](#header-and-footer), [styles](#styles), [images](#images), [your own code](#your-own-code)
 - [Your site's folder](#your-sites-folder)
 - [Export it](#export-it)
 - [Publish to Cloudflare Pages](#publish-to-cloudflare-pages)
@@ -26,7 +26,8 @@ Your site is a plain folder of files. You can read it, change it by hand, keep i
 
 ## What it does
 
-- Starts you off with finished designs and sections, such as features, prices and questions
+- Gives you layouts and elements to build your own pages from, and finished sections if you want them
+- Makes menus with dropdowns, which fold behind a button on phones
 - Builds sites with as many pages as you like, by clicking or dragging blocks
 - Changes your logo, colors and fonts for the whole site in one place
 - Shares one header and one footer between all pages, so you change them once
@@ -93,12 +94,11 @@ It makes a password, prints the address to open, and starts by itself with the s
 
 ### First steps
 
-1. **Pick a design.** The first time, OSSite shows you four. They're under **Designs** later.
-2. **Make it yours.** **Branding** has your site's name, logo, colors and fonts.
-3. **Change the text.** Double-click any text on the page.
-4. **Add something.** Click a block on the **Add** tab, or drag it to where you want it.
-5. **Add a page.** Select **Add a page**. It goes in the menu too, if you leave that on.
-6. **Look at it.** **Preview** opens your site in a new tab, the way visitors see it.
+1. **Make it yours.** **Branding** has your site's name, logo, favicon, colors and fonts.
+2. **Change the text.** Double-click any text on the page.
+3. **Add something.** On the **Add** tab, click a layout such as **Two columns**, and then what goes in it.
+4. **Add a page.** Select **Add** next to **Pages**. It goes in the menu too, if you leave that on.
+5. **Look at it.** **Preview** opens your site in a new tab, the way visitors see it.
 
 ## Edit your site
 
@@ -111,11 +111,17 @@ It makes a password, prints the address to open, and starts by itself with the s
 
 Changes are saved within a second. The top bar says **Saved** when they are.
 
-### Designs and sections
+### Build a page
 
-**Designs** fills the page you have open with finished sections, and can change the colors of the whole site to match. The words, numbers and prices in them are only examples, so replace all of them before you publish.
+A page is made of sections, one under the other. Each has a layout with one or more columns.
 
-Every section is also on the **Add** tab. To move one, select it and use the arrows above it.
+1. Click a layout on the **Add** tab. It goes under the section you've selected.
+2. Click an element, such as **Heading** or **Image**. It goes in the first empty column, or after what you've selected. You can also drag it.
+3. To fill another column, select that column first.
+
+Select a section to move it up or down, copy it, or add an empty one below it.
+
+If you'd rather start from something finished, open **Ready-made** at the bottom of the **Add** tab. **Ready-made pages**, under it, fills a whole page. The words, numbers and prices in them are only examples, so replace all of them before you publish.
 
 ### Branding
 
@@ -125,11 +131,19 @@ The font Hanken Grotesk is copied to your site's folder when you choose it, with
 
 ### Pages
 
-**Page settings** has the page's name, its address and its description for search engines.
+**Page settings** has the page's name, address, folder and its description for search engines.
 
 When you change the address, every link to that page on your site changes with it. Links from other websites don't, so think twice before you rename a page that's already published.
 
+Pages in the same **folder** go together in the list, and in a dropdown in the menu. A folder only sorts your pages. It isn't part of their address.
+
 The home page always has the address `index`. A page with the address `404` is shown when someone opens a page that doesn't exist.
+
+### Menu
+
+**Menu** has the links at the top of every page. You can add links and dropdowns, put them in order, and show one as a button. The menu can also stay at the top while people scroll.
+
+On phones, the menu folds behind a button. If your site is from before version 0.3, open **Menu** and select **Save** once to get that.
 
 ### Header and footer
 
@@ -137,14 +151,16 @@ They're on every page, and changing them on one page changes them on all of them
 
 ### Styles
 
-On the **Style** tab, choose what your changes apply to:
+Select something on the page and open the **Style** tab. It has simple choices, such as sizes from S to XXL, your site's colors, and how much room there is around it.
+
+At the top, choose what your changes apply to:
 
 - **Only this one** changes what you've selected.
 - **All like it** changes everything on your site with the same name, such as every `button`.
 
 With **Tablet** or **Phone** chosen in the top bar, your changes only apply to screens of that size and smaller.
 
-For anything the tab can't do, write your own CSS in **Site settings**. It's kept in its own file, and wins over the tab.
+**Exact settings** has every size in pixels, and more. For anything it can't do, write your own CSS in **Site settings**. That's kept in its own file, and wins over the tab.
 
 ### Images
 
@@ -289,16 +305,17 @@ There are no packages to install. OSSite is plain JavaScript on Node.js, and [Gr
 | `src/store.js` | Reads and writes the site's folder |
 | `src/links.js` | Finds and renames links between pages |
 | `src/build.js` | Puts the finished site together |
+| `src/menu.js` | Opens and closes the menu on the finished site |
 | `src/publish.js` | Sends it to Cloudflare Pages |
 | `src/connection.js` | Connects your Cloudflare account |
 | `src/auth.js`, `src/sign-in.js` | Who may open the editor, and the page where they sign in |
-| `src/editor/` | The editor in the browser. Add your own blocks in `blocks.js`, and sections and designs in `sections.js` and `sections.css`. |
+| `src/editor/` | The editor in the browser. Add your own blocks in `blocks.js`, and ready-made sections in `sections.js` and `sections.css`, and the simple choices on the Style tab in `quick.js`. |
 | `starter/` | The site you begin with |
 
 ## Limits
 
 - One person at a time. A second tab can't overwrite the first, but it has to load the page again.
-- Pages sit side by side, without folders, such as `example.com/about` but not `example.com/shop/prices`.
+- All addresses are one level deep, such as `example.com/prices` but not `example.com/shop/prices`. Folders only sort your pages.
 - Files can be up to 25 MB each, which is the most that Cloudflare Pages takes.
 - There's no form block, since a form needs a server to receive it. You can paste one from a form service into a **Custom code** block.
 

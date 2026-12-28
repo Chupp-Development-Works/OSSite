@@ -1,5 +1,6 @@
 import { blocks } from "./blocks.js";
 import { START, WHERE, complete, contrast, firstColor, fonts, recolor } from "./brand.js";
+import { quick } from "./quick.js";
 import { designs, looks, sections } from "./sections.js";
 
 const $ = (selector) => document.querySelector(selector);
@@ -145,10 +146,11 @@ const editor = grapesjs.init({
   canvas: { styles: ["/custom.css"] },
   canvasCss: `
     .gjs-selected { outline-color: #a85800 !important; }
-    .column:empty, .wrap:empty, .columns:empty, .tile:empty { min-height: 120px; outline: 2px dashed #a8580080; outline-offset: -8px; border-radius: 12px; }
+    .column:empty, .wrap:empty, .columns:empty, .tile:empty { min-height: 160px; display: grid; place-items: center; outline: 2px dashed #a85800a6; outline-offset: -4px; border-radius: 12px; background: #a858000d; }
+    .column:empty::before, .wrap:empty::before, .columns:empty::before, .tile:empty::before { content: "Empty"; font: 600 16px/1.4 system-ui, sans-serif; color: #a85800; }
     main:not(:has(> *)) { min-height: 65vh; display: grid; place-content: center; margin: 24px; padding: 40px; border: 3px dashed #a85800; border-radius: 20px; background: #a858000d; text-align: center; }
     main:not(:has(> *))::before { content: "Drop a block here"; font: 700 28px/1.4 system-ui, sans-serif; color: #a85800; }
-    main:not(:has(> *))::after { content: "Or click one on the Add tab, or pick a page under Designs."; font: 400 18px/1.6 system-ui, sans-serif; opacity: .75; }
+    main:not(:has(> *))::after { content: "Or click one on the Add tab. A layout is a good start."; font: 400 18px/1.6 system-ui, sans-serif; opacity: .75; }
   `,
   // The editor's own policy keeps these from running. Dropping them would lose part of the site.
   parser: { optionsHtml: { allowUnsafeAttr: true, allowUnsafeAttrValue: true } },
@@ -161,7 +163,7 @@ const editor = grapesjs.init({
     ],
   },
   selectorManager: { componentFirst: true },
-  blockManager: { appendTo: "#blocks", appendOnClick: (block) => addBlock(block) },
+  blockManager: { appendTo: "#block-list", appendOnClick: (block) => addBlock(block) },
   layerManager: { appendTo: "#layers" },
   traitManager: { appendTo: "#traits" },
   styleManager: {
@@ -203,6 +205,16 @@ editor.TraitManager.addType("page-link", {
     elInput.value = component.getAttributes().href ?? "";
   },
 });
+
+// "Div" says nothing to most people.
+const NAMES = [["section", "Section"], [".columns", "Columns"], [".column.card, .card", "Box"], [".column", "Column"], [".wrap", "Content"], ["h1, h2, h3, h4, h5, h6", "Heading"], ["p", "Text"], ["a.button, a.button-plain, a.button-white", "Button"], ["a", "Link"], ["img", "Image"], ["ul, ol", "List"], ["li", "List item"], ["blockquote", "Quote"], ["hr", "Line"], [".spacer", "Space"], ["nav", "Menu"], ["div", "Box"], ["span, strong, em, b, i, small", "Words"]];
+const { prototype } = editor.Components.Component;
+const ownName = prototype.getName;
+prototype.getName = function getName(...given) {
+  const element = this.getEl?.();
+  if (this.get("custom-name") || element?.nodeType !== 1) return ownName.apply(this, given);
+  return NAMES.find(([selector]) => element.matches(selector))?.[1] ?? ownName.apply(this, given);
+};
 
 editor.Components.addType("link", {
   model: {
@@ -292,7 +304,7 @@ editor.Commands.add("edit-code", () => {
 for (const [category, items] of blocks) {
   for (const [id, label, media, content] of items) {
     // Dropping an image opens the list to choose it from.
-    editor.Blocks.add(id, { label, media, content, category: { id: category, label: category, open: category !== "Simple sections" }, select: true, activate: id === "image" });
+    editor.Blocks.add(id, { label, media, content, category: { id: category, label: category, open: category !== "Ready-made" }, select: true, activate: id === "image" });
   }
 }
 
@@ -334,6 +346,12 @@ function giveSection(component) {
   editor.select(component);
 }
 
+/** The first empty column in what's selected. Elsewhere, a block goes after what's selected. */
+function nextColumn(from) {
+  if (!from?.getEl()?.matches("section, .wrap, .columns, .column")) return null;
+  return [from, ...from.find(".column")].find((one) => one.getClasses().includes("column") && !one.components().length) ?? null;
+}
+
 /** A click on a block puts it after what's selected, or at the end of the page. */
 function addBlock(block, { at: given } = {}) {
   const content = block.get("content");
@@ -348,7 +366,9 @@ function addBlock(block, { at: given } = {}) {
     at = given ?? at;
   } else {
     const boxes = "section, main, div, header, footer";
-    if (selected && selected !== editor.getWrapper()) {
+    const free = nextColumn(selected && selected !== editor.getWrapper() ? selected : pieces().at(-1));
+    if (free) place = free;
+    else if (selected && selected !== editor.getWrapper()) {
       place = selected;
       while (!place.getEl()?.matches(boxes)) {
         at = place.index() + 1;
@@ -409,6 +429,12 @@ for (const [name, step] of [["section-up", -1], ["section-down", 1]]) {
     editor.Canvas.scrollTo(it, { behavior: "smooth", block: "nearest" });
   });
 }
+editor.Commands.add("section-below", () => {
+  const [added] = parts.page.append('<section class="section"><div class="wrap"><div class="columns"><div class="column"></div></div></div></section>', { at: editor.getSelected().index() + 1 });
+  editor.select(added.find(".column")[0]);
+  editor.Canvas.scrollTo(added, { behavior: "smooth", block: "nearest" });
+  openTab("blocks");
+});
 const arrow = (path) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
 const TOOLS = { "tlb-move": "Drag", "tlb-clone": "Copy", "tlb-delete": "Delete" };
 editor.on("component:selected", (component) => {
@@ -417,7 +443,7 @@ editor.on("component:selected", (component) => {
   const inPage = component.parent() === parts.page;
   const named = tools.filter((tool) => typeof tool.command === "string" || !inPage)
     .map((tool) => ({ ...tool, named: true, attributes: { ...tool.attributes, title: TOOLS[tool.command] ?? "Select what it's in" } }));
-  if (inPage) named.unshift(...[["section-up", "Move up", "M12 19V5M6 11l6-6 6 6"], ["section-down", "Move down", "M12 5v14M6 13l6 6 6-6"]].map(([command, title, path]) => ({ command, label: arrow(path), named: true, attributes: { title } })));
+  if (inPage) named.unshift(...[["section-up", "Move up", "M12 19V5M6 11l6-6 6 6"], ["section-down", "Move down", "M12 5v14M6 13l6 6 6-6"], ["section-below", "Add a section below", "M12 5v14M5 12h14"]].map(([command, title, path]) => ({ command, label: arrow(path), named: true, attributes: { title } })));
   component.set("toolbar", named);
 });
 
@@ -448,6 +474,83 @@ editor.StyleManager.getParentRules = (target, { state = "" } = {}) => {
     .sort((a, b) => b.power - a.power || a.width - b.width || b.i - a.i).map((one) => one.rule);
 };
 
+/** Puts styles on what's selected, for this one or all like it, and for the screen that's shown. */
+function giveStyle(given) {
+  let style = given;
+  const fill = given["background-color"];
+  if (fill !== undefined) {
+    // Text that can't be read on the new background changes with it, unless its color was chosen.
+    const own = editor.StyleManager.getSelected()?.getStyle().color;
+    const { text, background, deep } = colors();
+    const automatic = [text, background, deep, "#ffffff"];
+    if (!own || automatic.includes(firstColor(own))) {
+      const best = automatic.toSorted((a, b) => contrast(b, fill || background) - contrast(a, fill || background))[0];
+      style = { ...given, color: fill && contrast(text, fill) < 4.5 ? best : "" };
+    }
+  }
+  editor.StyleManager.addStyleTargets(style);
+  editor.StyleManager.select(editor.getSelected());
+  drawQuick();
+}
+const plain = (value) => String(value ?? "").replace(/\s+/g, "").toLowerCase();
+
+/** The simple choices that make sense for what's selected. The one in use is marked. */
+function drawQuick() {
+  const selected = editor.getSelected();
+  const it = selected?.getEl();
+  const box = $("#quick");
+  const focused = document.activeElement?.dataset.key;
+  if (!it?.matches || selected === editor.getWrapper()) return box.replaceChildren();
+  const target = editor.StyleManager.getSelected();
+  const from = [target, ...editor.StyleManager.getParentRules(target)].filter(Boolean).map((rule) => rule.getStyle());
+  const now = (name) => from.find((style) => style[name] !== undefined && style[name] !== "")?.[name];
+  const theme = colors();
+  box.replaceChildren(...quick.filter((one) => it.matches(one.for)).map((one) => {
+    const choice = element("div", "", { className: "choice" });
+    const label = element("span", one.label, { className: "label", id: `quick-${one.label.replace(/\W+/g, "-")}` });
+    const row = element("div", "", { className: one.colors ? "swatches" : "group" });
+    row.setAttribute("role", "group");
+    row.setAttribute("aria-labelledby", label.id);
+    const add = (text, active, style, options = {}) => {
+      const button = element("button", options.color === undefined ? text : "", { type: "button", onclick: () => giveStyle(style) });
+      button.dataset.key = `${one.label} ${text}`;
+      button.setAttribute("aria-pressed", String(active));
+      if (options.color !== undefined) {
+        button.title = text;
+        button.setAttribute("aria-label", text);
+        if (options.color) button.style.setProperty("--shown", options.color);
+        else button.className = "none";
+      }
+      row.append(button);
+    };
+    if (one.colors) {
+      const used = firstColor(now(one.colors));
+      add("None", !used, { [one.colors]: "" }, { color: "" });
+      const offered = { Background: theme.background, Tint: theme.tint, Text: theme.text, Soft: theme.soft, Main: theme.link, Accent: theme.second, Dark: theme.deep, White: "#ffffff" };
+      const seen = new Set();
+      for (const [name, color] of Object.entries(offered)) {
+        if (seen.has(color)) continue;
+        seen.add(color);
+        add(name, used === color, { [one.colors]: color }, { color });
+      }
+      const own = element("label", "", { title: "Another color" });
+      const input = element("input", "", { type: "color", value: used ?? "#ffffff", onchange: () => giveStyle({ [one.colors]: input.value }) });
+      input.setAttribute("aria-label", "Another color");
+      own.append(input);
+      row.append(own);
+    } else {
+      // Each step can set several styles, but the first is enough to tell them apart.
+      for (const [name, style] of one.steps) {
+        const [[first, value]] = Object.entries(style).slice(one.label === "Width" ? 1 : 0);
+        add(name, value === "" ? now(first) === undefined : plain(now(first)) === plain(value), style);
+      }
+    }
+    choice.append(label, row);
+    return choice;
+  }));
+  if (focused) box.querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus();
+}
+
 let scope = "one";
 function setScope(next = scope) {
   scope = next;
@@ -457,10 +560,15 @@ function setScope(next = scope) {
   editor.SelectorManager.setComponentFirst(scope === "one" && !whole);
   $("#scope").hidden = !selected || whole;
   $("#selectors").hidden = !selected || whole || scope === "one";
-  $("#style-hint").textContent = !selected ? "Select something on the page to change its look." : whole ? "This changes the whole site." : scope === "one" ? "Changes only the one you selected." : "Changes everything on your site with the names below.";
+  $("#style-hint").textContent = !selected ? "Select something on the page to change its look." : whole ? "This changes the whole site. Branding has its colors and fonts." : scope === "one" ? "Changes only the one you selected." : "Changes everything on your site with the names below.";
   for (const button of document.querySelectorAll("[data-scope]")) button.setAttribute("aria-pressed", String(button.dataset.scope === scope));
   if (selected) editor.StyleManager.select(selected);
+  // The whole site only has exact settings here. Its colors and fonts are under Branding.
+  $("#exact").hidden = !selected;
+  if (whole) $("#exact").open = true;
+  drawQuick();
 }
+editor.on("device:select undo redo", () => setTimeout(drawQuick));
 for (const button of document.querySelectorAll("[data-scope]")) button.onclick = () => setScope(button.dataset.scope);
 editor.on("component:selected component:deselected", () => setScope());
 
@@ -559,13 +667,21 @@ editor.onReady(async () => {
   } catch (error) {
     return notice(error.message);
   }
+  // Looks for a dropdown that came from adding a page to a folder.
   last = JSON.stringify(current());
+  bringLooks(last.replaceAll('\\"', '"'));
+  showHeader();
+  editor.Canvas.getDocument().addEventListener("click", ({ target }) => {
+    if (target.closest?.(".menu-toggle")) parts.header.getEl().classList.toggle("menu-open");
+  }, true);
   status("Saved");
   document.body.classList.add("ready");
   editor.on("update", changed);
+  if (JSON.stringify(current()) !== last) changed();
+  // GrapesJS writes the classes again after a change, without the one from here.
+  editor.on("update", showHeader);
   editor.Keymaps.add("save-page", "\u2318+s, ctrl+s", () => void save().catch(() => {}), { prevent: true });
   setScope();
-  welcome();
   editor.on("undo redo", changed);
   editor.on("component:update:classes", (component) => {
     if (component === editor.getWrapper() && component.getClasses().join() !== "site") component.setClass("site");
@@ -601,7 +717,7 @@ function drawPages() {
   $("#page-title").textContent = here.title;
   document.title = `${here.title} - OSSite`;
   $("#version").textContent = `Version ${site.version}`;
-  $("#page-list").replaceChildren(...site.pages.map((page) => {
+  const linkTo = (page) => {
     const link = element("a", page.title, { href: pageAddress(page.slug) });
     if (page.slug === slug) link.setAttribute("aria-current", "page");
     link.onclick = async (event) => {
@@ -609,6 +725,21 @@ function drawPages() {
       if (page.slug !== slug) await save().then(() => leave(link.href), () => {});
     };
     return link;
+  };
+  const names = [...new Set(site.pages.map((page) => page.folder).filter(Boolean))];
+  $("#folder-names").replaceChildren(...names.map((name) => element("option", "", { value: name })));
+  // A folder is where its first page is.
+  const seen = new Set();
+  $("#page-list").replaceChildren(...site.pages.flatMap((page) => {
+    if (!page.folder) return linkTo(page);
+    if (seen.has(page.folder)) return [];
+    seen.add(page.folder);
+    const folder = element("details", "", { open: true });
+    const summary = element("summary");
+    summary.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.500 5.500a1.500 1.500 0 0 1 1.500-1.500h3.500l2 2.500H16a1.500 1.500 0 0 1 1.500 1.500v6.500A1.500 1.500 0 0 1 16 16H4a1.500 1.500 0 0 1-1.500-1.500z"/></svg>';
+    summary.append(element("span", page.folder));
+    folder.append(summary, ...site.pages.filter((one) => one.folder === page.folder).map(linkTo));
+    return folder;
   }));
   pageNames.replaceChildren(...site.pages.map((page) => element("option", page.title, { value: `${page.slug}.html` })));
 }
@@ -666,7 +797,7 @@ $("#preview").onclick = withSaved(() => void window.open(`${site.previewBase}${s
 const suggest = (title) => title.normalize("NFKD").toLowerCase().replace(/[^a-z0-9\s-]/g, "").trim().replace(/[\s-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
 
 $("#add-page").onclick = withSaved(() => {
-  openForm("#dialog-add", { title: "", slug: "", menu: true, template: "blank" }, async (given) => {
+  openForm("#dialog-add", { title: "", slug: "", folder: here.folder, menu: true, template: "blank" }, async (given) => {
     const { slug: added } = await api("POST", "pages", given);
     leave(pageAddress(added));
   });
@@ -682,7 +813,7 @@ $("#open-page").onclick = withSaved(() => {
   const home = slug === "index";
   $("#page-address").hidden = home;
   $("#delete-page").hidden = home;
-  openForm("#dialog-page", { title: here.title, slug, description: here.description }, async (given) => {
+  openForm("#dialog-page", { title: here.title, slug, folder: here.folder, description: here.description }, async (given) => {
     const { slug: next } = await api("PATCH", `pages/${slug}`, given);
     leave(pageAddress(next));
   });
@@ -854,7 +985,148 @@ function openBrand() {
 }
 $("#open-brand").onclick = withSaved(openBrand);
 
-// Designs
+// The menu in the header
+
+const menuNav = () => parts.header.find("nav")[0];
+
+/** The menu as a list. Something in it that isn't a link or a dropdown is kept the way it is. */
+function readMenu() {
+  const link = (it) => ({ kind: "link", label: it.getEl().textContent.trim(), href: it.getAttributes().href ?? "", button: it.getClasses().includes("menu-button"), target: it.getAttributes().target ?? "" });
+  const read = (list) => list.filter((it) => it.getEl()?.nodeType === 1).flatMap((it) => {
+    if (it.getEl().matches("a")) return link(it);
+    if (it.getEl().matches("details")) return { kind: "folder", label: it.find("summary")[0]?.getEl().textContent.trim() ?? "", items: it.find("a").map(link) };
+    if (it.getEl().matches("ul, ol, li")) return read(it.components().models);
+    return { kind: "other", label: it.getName(), html: it.toHTML() };
+  });
+  return read(menuNav()?.components().models ?? []);
+}
+
+function writeMenu(items, { fold, place, stick }) {
+  const link = ({ label, href, button, target }) => `<a href="${escapeHtml(href)}"${button ? ' class="button menu-button"' : ""}${target ? ` target="${escapeHtml(target)}"` : ""}>${escapeHtml(label)}</a>`;
+  const html = items.map((item) => (item.kind === "other" ? item.html : item.kind === "link" ? link(item)
+    : `<details class="menu-folder"><summary>${escapeHtml(item.label)}</summary><div class="menu-list">${item.items.map(link).join("")}</div></details>`)).join("");
+  bringLooks(`${html}${fold ? ' class="menu-toggle"' : ""}`);
+  editor.select();
+  const nav = menuNav() ?? parts.header.append('<nav class="site-menu"></nav>')[0];
+  nav.addClass("site-menu");
+  nav.components(html);
+  const [toggle] = parts.header.find(".menu-toggle");
+  if (fold && !toggle) parts.header.append('<button class="menu-toggle" type="button" aria-label="Menu"><span></span></button>', { at: nav.index() });
+  if (!fold) toggle?.remove();
+  // Only on wide screens: on phones, the button always goes to the right.
+  const header = editor.Css.getRule(".site-header") ?? editor.Css.setRule(".site-header", {});
+  const { position, top, "z-index": layer, ...style } = header.getStyle();
+  header.setStyle({ ...style, "justify-content": place === "center" ? "flex-start" : place, ...(stick ? { position: "sticky", top: "0px", "z-index": "50", "background-color": style["background-color"] || colors().background } : {}) });
+  const phone = { atRuleType: "media", atRuleParams: "(max-width: 760px)" };
+  if (place !== "space-between") editor.Css.setRule(".site-header", { "justify-content": "space-between" }, phone);
+  const menu = editor.Css.getRule(".site-menu") ?? editor.Css.setRule(".site-menu", {});
+  const { "margin-left": _, "margin-right": __, ...rest } = menu.getStyle();
+  menu.setStyle(place === "center" ? { ...rest, "margin-left": "auto", "margin-right": "auto" } : rest);
+  if (place === "center") editor.Css.setRule(".site-menu", { "margin-left": "0px", "margin-right": "0px" }, phone);
+  showHeader();
+}
+
+function openMenu() {
+  const dialog = $("#dialog-menu");
+  const box = $("#menu-items");
+  const items = readMenu();
+  const before = editor.Css.getRule(".site-header")?.getStyle() ?? {};
+  const iconButton = (label, path, run, disabled = false) => {
+    const button = element("button", "", { type: "button", className: "quiet", title: label, onclick: run, disabled });
+    button.setAttribute("aria-label", label);
+    button.innerHTML = arrow(path);
+    return button;
+  };
+  const folders = () => items.filter((item) => item.kind === "folder");
+  const move = (list, i, step) => {
+    list.splice(i + step, 0, ...list.splice(i, 1));
+    draw();
+  };
+  const row = (item, i, list) => {
+    const li = element("li");
+    const line = element("div", "", { className: "menu-row" });
+    const name = element("input", "", { value: item.label, maxLength: 80, placeholder: item.kind === "folder" ? "Name of the dropdown" : "Name", oninput: () => (item.label = name.value) });
+    name.setAttribute("aria-label", "Name");
+    line.append(name);
+    if (item.kind === "other") name.disabled = true;
+    if (item.kind === "link") {
+      const to = element("input", "", { value: item.href, placeholder: "Choose a page, or type an address" });
+      to.setAttribute("list", "page-names");
+      to.setAttribute("aria-label", "Goes to");
+      to.oninput = () => {
+        item.href = to.value.trim();
+        const page = site.pages.find((one) => `${one.slug}.html` === item.href);
+        if (page && !name.value.trim()) item.label = name.value = page.title;
+      };
+      const where = element("select");
+      where.setAttribute("aria-label", "Where it is");
+      const other = folders();
+      where.append(element("option", "In the menu", { value: "" }), ...other.map((one, n) => element("option", `Under ${one.label || "the dropdown"}`, { value: String(n) })), element("option", "In the menu, as a button", { value: "button" }));
+      where.value = list === items ? (item.button ? "button" : "") : String(other.findIndex((one) => one.items === list));
+      where.onchange = () => {
+        list.splice(i, 1);
+        item.button = where.value === "button";
+        if (where.value === "" || item.button) items.splice(list === items ? i : items.length, 0, item);
+        else other[Number(where.value)].items.push(item);
+        draw();
+      };
+      line.append(to, where);
+    }
+    const tools = element("span", "", { className: "menu-tools" });
+    tools.append(iconButton("Move up", "M12 19V5M6 11l6-6 6 6", () => move(list, i, -1), i === 0), iconButton("Move down", "M12 5v14M6 13l6 6 6-6", () => move(list, i, 1), i === list.length - 1),
+      iconButton("Remove", "M6 6l12 12M18 6 6 18", () => {
+        // Taking away a dropdown leaves its links in the menu.
+        list.splice(i, 1, ...(item.kind === "folder" ? item.items : []));
+        draw();
+      }));
+    line.append(tools);
+    li.append(line);
+    if (item.kind === "folder") {
+      li.className = "menu-group";
+      const inside = element("ul");
+      inside.append(...item.items.map(row));
+      li.append(inside, element("button", "Add a link to it", { type: "button", className: "quiet", onclick: () => {
+        item.items.push({ kind: "link", label: "", href: "", target: "" });
+        draw(true);
+      } }));
+    }
+    return li;
+  };
+  const draw = (fresh) => {
+    box.replaceChildren(...items.map(row));
+    if (fresh) [...box.querySelectorAll("input")].findLast((input) => !input.value)?.focus();
+  };
+  dialog.querySelector("[data-add=page]").onclick = () => {
+    const unused = site.pages.find((page) => ![...items, ...folders().flatMap((one) => one.items)].some((item) => item.href === `${page.slug}.html`));
+    items.push({ kind: "link", label: unused?.title ?? "", href: unused ? `${unused.slug}.html` : "", target: "" });
+    draw(true);
+  };
+  dialog.querySelector("[data-add=folder]").onclick = () => {
+    items.push({ kind: "folder", label: "", items: [] });
+    draw(true);
+  };
+  draw();
+  const middle = editor.Css.getRule(".site-menu")?.getStyle()["margin-left"] === "auto";
+  const place = middle ? "center" : before["justify-content"];
+  openForm("#dialog-menu", { fold: true, place: ["center", "flex-start"].includes(place) ? place : "space-between", stick: before.position === "sticky" ? "sticky" : "" }, async (given) => {
+    const all = [...items, ...folders().flatMap((one) => one.items)];
+    const bad = all.find((item) => item.kind !== "other" && (!item.label.trim() || (item.kind === "link" && !item.href)));
+    if (bad) [...box.querySelectorAll("input")].find((input) => !input.value.trim())?.focus();
+    if (bad) throw new Error(bad.kind === "folder" ? "Give the dropdown a name." : `${bad.label.trim() ? `Choose where "${bad.label.trim()}" goes` : "Give every link a name"}.`);
+    const empty = folders().find((one) => !one.items.length);
+    if (empty) throw new Error(`Put a link under "${empty.label.trim()}", or remove it.`);
+    writeMenu(items, given);
+  });
+}
+$("#open-menu").onclick = withSaved(openMenu);
+
+/** Scripts don't run on the page in here, so this does what menu.js does on the website. */
+function showHeader() {
+  const header = parts.header?.getEl();
+  header?.classList.toggle("has-menu", Boolean(header.querySelector(".menu-toggle") && header.querySelector(".site-menu")));
+}
+
+// Ready-made pages
 
 function useDesign(design, withColors) {
   const html = design.parts.map((part) => sections[part]).join("\n");
@@ -897,17 +1169,6 @@ function openDesigns() {
 }
 $("#open-designs").onclick = withSaved(openDesigns);
 
-/** The first time, there's nothing worth keeping yet, so this starts with a choice of designs. */
-function welcome() {
-  try {
-    if (site.name !== "My site" || slug !== "index" || localStorage.getItem("ossite-welcome")) return;
-    localStorage.setItem("ossite-welcome", "1");
-  } catch {
-    return;
-  }
-  openDesigns();
-}
-
 // The HTML of anything
 
 const inPart = (component) => Object.values(parts).includes(component);
@@ -949,6 +1210,9 @@ drawMe();
 document.addEventListener("pointerdown", (event) => {
   if (!event.target.closest("#me")) $("#me").open = false;
 });
+$("#me").ontoggle = () => {
+  if ($("#me").open) $("#me .menu").scrollIntoView({ block: "nearest" });
+};
 $("#me").onkeydown = (event) => {
   if (event.key === "Escape") $("#me").open = false;
 };

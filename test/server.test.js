@@ -191,10 +191,10 @@ test("publishing makes the project and sends every file", async (t) => {
   assert.equal((await publish(app)).json().code, "no_project");
   await named(app);
   const answer = await publish(app);
-  assert.deepEqual(answer.json(), { url: "https://my-site.pages.dev", files: 4, broken: [] });
+  assert.deepEqual(answer.json(), { url: "https://my-site.pages.dev", files: 5, broken: [] });
   const { manifest, branch } = cf.projects["my-site"];
   assert.equal(branch, "main");
-  assert.deepEqual(Object.keys(manifest).sort(), ["/404.html", "/about.html", "/index.html", "/styles.css"]);
+  assert.deepEqual(Object.keys(manifest).sort(), ["/404.html", "/about.html", "/index.html", "/menu.js", "/styles.css"]);
   const file = cf.stored.get(manifest["/about.html"]);
   assert.equal(file.metadata.contentType, "text/html; charset=utf-8");
   assert.match(Buffer.from(file.value, "base64").toString(), /<h1>About<\/h1>/);

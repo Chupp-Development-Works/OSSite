@@ -64,7 +64,7 @@ export function recolor(selector, style, from, to) {
     const role = parsed && roles.find((one) => from[one] === parsed.color);
     return role ? to[role] + parsed.alpha : found;
   });
-  const isButton = /(?:^|,\s*)\.(?:button|step-number)$/.test(selector);
+  const isButton = /\.(?:button|step-number|menu-button)(?::hover)?$/.test(selector);
   for (const [name, value] of Object.entries(style)) {
     if (typeof value !== "string") next[name] = value;
     else if (name === "color") next[name] = isButton ? onto(to.button) : swap(value, ["link", "text", "soft", "deep"]);

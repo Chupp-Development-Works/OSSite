@@ -11,21 +11,22 @@
 </head>
 <body>
 <aside>
-  <div class="brand"><img src="/editor/mark.svg" alt="" width="34" height="34"><span class="word">OS<b>Site</b></span></div>
-  <div class="pages">
-    <div class="list-top"><h2 id="site-name">Pages</h2><button type="button" id="add-page">Add a page</button></div>
+  <div class="brand"><img src="/editor/mark.svg" alt="" width="32" height="32"><span class="word">OS<b>Site</b></span></div>
+  <p id="site-name"></p>
+  <section class="side-group pages">
+    <div class="side-top"><h2>Pages</h2><button type="button" id="add-page"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg>Add</button></div>
     <nav id="page-list" aria-label="Pages"></nav>
-  </div>
-  <div class="side-end">
-    <button type="button" id="open-designs">Designs</button>
-    <button type="button" id="open-brand">Branding</button>
-    <button type="button" id="open-settings">Site settings</button>
-    <button type="button" id="open-export">Export files</button>
-    <p id="version"></p>
-    <details id="me"><summary><span class="face"><img alt=""></span><span class="who"></span></summary>
-      <div class="menu"><p class="how"></p><p class="full"></p><button type="button" id="open-sign-in">Sign-in settings</button><button type="button" id="sign-out">Sign out</button></div>
-    </details>
-  </div>
+  </section>
+  <section class="side-group side-end">
+    <h2>Site</h2>
+    <button type="button" id="open-menu"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h9"/></svg>Menu</button>
+    <button type="button" id="open-brand"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.500a7.500 7.500 0 1 0 0 15c1.400 0 1.800-.9 1.400-1.900-.5-1.300.2-2.600 1.700-2.600h1.900a2.500 2.500 0 0 0 2.500-2.500c0-4.500-3.400-8-7.500-8zM6.500 10h.01M8.500 6.500h.01M12.500 6.500h.01"/></svg>Branding</button>
+    <button type="button" id="open-settings"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h7M14 6h3M12 4v4M3 14h3M10 14h7M8 12v4"/></svg>Site settings</button>
+    <button type="button" id="open-export"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9M6.500 8.500 10 12l3.500-3.500M4 16h12"/></svg>Export files</button>
+  </section>
+  <details id="me"><summary><span class="face"><img alt=""></span><span class="who"></span></summary>
+    <div class="menu"><p class="how"></p><p class="full"></p><button type="button" id="open-sign-in">Sign-in settings</button><button type="button" id="sign-out">Sign out</button><p id="version"></p></div>
+  </details>
 </aside>
 
 <main>
@@ -55,15 +56,18 @@
     <button type="button" role="tab" id="tab-options" aria-controls="options" aria-selected="false" tabindex="-1">Options</button>
     <button type="button" role="tab" id="tab-layers" aria-controls="layers" aria-selected="false" tabindex="-1">Layers</button>
   </div>
-  <div class="tool" id="blocks" role="tabpanel" aria-labelledby="tab-blocks"><p class="hint">Click a block to add it, or drag it to where you want it.</p></div>
+  <div class="tool" id="blocks" role="tabpanel" aria-labelledby="tab-blocks"><p class="hint">Click a block to add it, or drag it to where you want it.</p><div id="block-list"></div><div class="more"><button type="button" id="open-designs">Ready-made pages</button></div></div>
   <div class="tool" id="style" role="tabpanel" aria-labelledby="tab-style" hidden>
     <p class="hint" id="style-hint">Select something on the page to change its look.</p>
     <div id="scope" hidden><div class="group" role="group" aria-label="What to change">
       <button type="button" data-scope="one" aria-pressed="true">Only this one</button>
       <button type="button" data-scope="all" aria-pressed="false">All like it</button>
     </div></div>
-    <div id="selectors"></div>
-    <div id="styles"></div>
+    <div id="quick"></div>
+    <details id="exact"><summary>Exact settings</summary>
+      <div id="selectors"></div>
+      <div id="styles"></div>
+    </details>
   </div>
   <div class="tool" id="options" role="tabpanel" aria-labelledby="tab-options" hidden><p class="hint">Select a link, image or video on the page to change where it leads or what it shows.</p><div id="traits"></div><div class="more"><button type="button" id="edit-html">Edit the HTML</button><small id="edit-html-of"></small></div></div>
   <div class="tool" id="layers" role="tabpanel" aria-labelledby="tab-layers" hidden></div>
@@ -73,6 +77,7 @@
   <h2>Add a page</h2>
   <label>Name<input name="title" required maxlength="120" autocomplete="off"></label>
   <label>Address<span class="address"><input name="slug" required maxlength="60" pattern="[a-z0-9]([a-z0-9\-]*[a-z0-9])?" autocomplete="off" spellcheck="false"><span>.html</span></span></label>
+  <label>Folder<input name="folder" maxlength="60" list="folder-names" placeholder="None" autocomplete="off"><small>Pages in a folder go together in the list, and in a dropdown in the menu.</small></label>
   <label>Start with<select name="template"><option value="blank">An empty page</option><option value="about">About you</option><option value="services">What you offer</option><option value="questions">Questions and answers</option><option value="contact">How to reach you</option></select></label>
   <label class="check"><input type="checkbox" name="menu" checked>Add it to the menu in the header</label>
   <p class="error" role="alert"></p>
@@ -83,6 +88,7 @@
   <h2>Page settings</h2>
   <label>Name<input name="title" required maxlength="120" autocomplete="off"></label>
   <label id="page-address">Address<span class="address"><input name="slug" required maxlength="60" pattern="[a-z0-9]([a-z0-9\-]*[a-z0-9])?" autocomplete="off" spellcheck="false"><span>.html</span></span><small>Links to this page on your site change with it.</small></label>
+  <label>Folder<input name="folder" maxlength="60" list="folder-names" placeholder="None" autocomplete="off"><small>Pages in a folder go together in the list, and in a dropdown in the menu.</small></label>
   <label>Description<textarea name="description" rows="3" maxlength="400"></textarea><small>Search engines can show this under the page's name.</small></label>
   <p class="error" role="alert"></p>
   <div class="buttons"><button type="button" class="danger" id="delete-page">Delete page</button><button type="button" data-close>Cancel</button><button class="primary">Save</button></div>
@@ -98,11 +104,27 @@
 </form></dialog>
 
 <dialog id="dialog-designs" class="wide"><form method="dialog">
-  <h2>Designs</h2>
+  <h2>Ready-made pages</h2>
   <p>Pick one to start from. It fills the page you have open, and every word and color can be changed after.</p>
   <div class="designs"></div>
   <label class="check"><input type="checkbox" name="colors" checked>Use its colors for the whole site</label>
   <div class="buttons"><button type="button" data-close>Cancel</button></div>
+</form></dialog>
+
+<datalist id="folder-names"></datalist>
+
+<dialog id="dialog-menu" class="wide"><form method="dialog">
+  <h2>Menu</h2>
+  <p>This is the menu at the top of every page.</p>
+  <ul id="menu-items"></ul>
+  <div class="row"><button type="button" data-add="page">Add a link</button><button type="button" data-add="folder">Add a dropdown</button></div>
+  <div class="pair even">
+    <label>Where it goes<select name="place"><option value="space-between">On the right</option><option value="center">In the middle</option><option value="flex-start">Next to the name</option></select></label>
+    <label>While scrolling<select name="stick"><option value="">It scrolls away</option><option value="sticky">It stays at the top</option></select></label>
+  </div>
+  <label class="check"><input type="checkbox" name="fold">Fold it behind a button on phones</label>
+  <p class="error" role="alert"></p>
+  <div class="buttons"><button type="button" data-close>Cancel</button><button class="primary">Save</button></div>
 </form></dialog>
 
 <dialog id="dialog-brand" class="wide"><form method="dialog">

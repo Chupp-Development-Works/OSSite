@@ -38,17 +38,35 @@ export function linksTo(html, slug) {
   return found;
 }
 
-/** Takes a deleted page out of the menus in the header and footer. */
+const FOLDER = /\s*<details\b[^>]*\sclass="[^"]*\bmenu-folder\b[^"]*"[^>]*>[\s\S]*?<\/details>/gi;
+const nameOf = (folder) => unescapeHtml((/<summary\b[^>]*>([\s\S]*?)<\/summary>/i.exec(folder)?.[1] ?? "").replace(/<[^>]*>/g, "")).replace(/\s+/g, " ").trim();
+
+/** Takes a page out of the menus in the header and footer. A dropdown goes with its last page. */
 export function removeMenuLinks(html, slug) {
-  return html.replace(/<nav\b[\s\S]*?<\/nav>/gi, (nav) =>
-    nav.replace(/\s*<a\b(?:[^>"']|"[^"]*"|'[^']*')*>[\s\S]*?<\/a>/gi, (link) => (linksTo(link, slug) ? "" : link)),
-  );
+  return html.replace(/<nav\b[\s\S]*?<\/nav>/gi, (nav) => {
+    if (!linksTo(nav, slug)) return nav;
+    return nav.replace(/\s*<a\b(?:[^>"']|"[^"]*"|'[^']*')*>[\s\S]*?<\/a>/gi, (link) => (linksTo(link, slug) ? "" : link))
+      .replace(FOLDER, (folder) => (/<a\b/i.test(folder) ? folder : ""));
+  });
 }
 
-/** Adds a page to the first menu, if there is one. */
-export function addMenuLink(html, slug, title) {
-  return html.replace(/\s*<\/nav>/i, (end) => `\n    <a href="${slug}.html">${escapeHtml(title)}</a>${end}`);
+/** Adds a page to the first menu, if there is one. Pages in a folder go in a dropdown with its name. */
+export function addMenuLink(html, slug, title, folder = "") {
+  const link = `<a href="${slug}.html">${escapeHtml(title)}</a>`;
+  return html.replace(/<nav\b[\s\S]*?<\/nav>/i, (nav) => {
+    let added = false;
+    const next = folder && nav.replace(FOLDER, (one) => {
+      if (added || nameOf(one) !== folder) return one;
+      added = true;
+      return one.replace(/\s*<\/div>\s*<\/details>$/i, (end) => `\n${link}${end}`);
+    });
+    if (added) return next;
+    const item = folder ? `<details class="menu-folder"><summary>${escapeHtml(folder)}</summary><div class="menu-list">${link}</div></details>` : link;
+    return nav.replace(/\s*<\/nav>$/i, (end) => `\n    ${item}${end}`);
+  });
 }
+
+const unescapeHtml = (text) => text.replace(/&(amp|lt|gt|quot|nbsp);/g, (_, name) => ({ amp: "&", lt: "<", gt: ">", quot: '"', nbsp: " " })[name]);
 
 export const escapeHtml = (text) =>
   text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
