@@ -2,6 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname } from "node:path";
+import { Assistant } from "./ai.js";
 import { Auth, isProvider } from "./auth.js";
 import { build, contentType, exportSite } from "./build.js";
 import { fromBoxes, toBoxes } from "./code.js";
@@ -24,6 +25,7 @@ const EDITOR_FILES = {
   "/editor/blocks.js": "./editor/blocks.js",
   "/editor/brand.js": "./editor/brand.js",
   "/editor/columns.js": "./editor/columns.js",
+  "/editor/ai.js": "./editor/ai.js",
   "/editor/dropdown.js": "./editor/dropdown.js",
   "/editor/outlines.js": "./editor/outlines.js",
   "/editor/grips.js": "./editor/grips.js",
@@ -113,6 +115,7 @@ export function createApp({ site, hosts = [], password = "", data = "", endpoint
   const connection = new Connection({ ...cloudflare, folder: data });
   const auth = new Auth({ password, folder: data, endpoints });
   const updates = new Updates({ version, repository: repository.url, folder: data, source: endpoints.updates, install });
+  const assistant = new Assistant({ folder: data, addresses: endpoints.ai });
   let publishing = false;
 
   const digest = (value) => createHash("sha256").update(value).digest();
@@ -145,6 +148,7 @@ export function createApp({ site, hosts = [], password = "", data = "", endpoint
       assets: site.assets(),
       saved: site.saved(),
       publishing: connection.summary(),
+      ai: assistant.summary(),
       person: { method: person.method, name: person.email || person.name || "" },
     };
   };
@@ -173,6 +177,13 @@ export function createApp({ site, hosts = [], password = "", data = "", endpoint
         const { html } = await readJson(request);
         if (typeof html !== "string") throw new SiteError("The HTML is missing.");
         return { html: name === "text" ? tidyHtml(fromBoxes(html)) : toBoxes(html) };
+      }
+      case "POST ai": return assistant.connect(await readJson(request));
+      case "PUT ai": return assistant.choose((await readJson(request)).model);
+      case "DELETE ai": return assistant.disconnect();
+      case "GET ai/:name": {
+        if (name !== "models") throw new SiteError("There's nothing at this address.", 404, "not_found");
+        return { models: await assistant.models() };
       }
       case "GET updates": return updates.check();
       case "POST updates": return updates.check(true);
@@ -203,6 +214,44 @@ export function createApp({ site, hosts = [], password = "", data = "", endpoint
         }
       }
       default: throw new SiteError("There's nothing at this address.", 404, "not_found");
+    }
+  }
+
+  /**
+   * Passes on what the AI writes while it's writing, one piece on each line. An empty line now and
+   * then keeps the connection open, since Cloudflare for one ends those that are quiet for long.
+   */
+  async function buildWithAi(request, response) {
+    const given = await readJson(request);
+    const stopped = new AbortController();
+    response.on("close", () => stopped.abort());
+    const pieces = assistant.build({ ...given, name: site.info().name, pages: site.info().pages, images: site.assets().filter((one) => /\.(?:png|jpe?g|gif|webp|avif|svg)$/.test(one)).map((one) => `assets/${one}`) }, stopped.signal);
+    // What's wrong before it starts, such as a refused key, is an ordinary answer.
+    let quiet;
+    const write = (line) => response.write(`${line}\n`);
+    const start = () => {
+      response.writeHead(200, { "content-type": "application/x-ndjson", "cache-control": "no-store", "x-content-type-options": "nosniff", "x-accel-buffering": "no" });
+      quiet = setInterval(write, 10_000, "");
+    };
+    try {
+      const waiting = setTimeout(start, 5000);
+      let first;
+      try {
+        first = await pieces.next();
+      } finally {
+        clearTimeout(waiting);
+      }
+      if (!response.headersSent) start();
+      if (!first.done) write(JSON.stringify({ t: first.value }));
+      for await (const t of pieces) write(JSON.stringify({ t }));
+      response.end(`${JSON.stringify({ end: true })}\n`);
+    } catch (error) {
+      if (stopped.signal.aborted) return;
+      if (!response.headersSent) throw error;
+      if (!(error instanceof SiteError)) console.error(error);
+      response.end(`${JSON.stringify({ error: error instanceof SiteError ? error.message : "The connection to the AI broke off, so it isn't finished. Try again." })}\n`);
+    } finally {
+      clearInterval(quiet);
     }
   }
 
@@ -269,6 +318,7 @@ export function createApp({ site, hosts = [], password = "", data = "", endpoint
 
     if (path.startsWith("/api/")) {
       if (!fromEditor(request)) return json(403, { error: "Open OSSite again in a normal browser tab.", code: "not_the_editor" });
+      if (path === "/api/ai/build" && request.method === "POST") return buildWithAi(request, response);
       const cookies = [];
       const answer = await api(request, url, person, (cookie) => cookie && cookies.push(cookie));
       return json(200, answer ?? {}, cookies.length && { "set-cookie": cookies });

@@ -6,6 +6,7 @@
 export const STEPS = 12;
 const PHONE = "(max-width: 600px)";
 const TABLET = "(max-width: 900px)";
+const INNER_GAP = 16;
 const between = (value, low, high) => Math.min(high, Math.max(low, value));
 
 const endOf = ({ start, span }) => start + span - 1;
@@ -98,6 +99,9 @@ export function setupColumns({ editor, frame, parts }) {
     if (rule) rule.setStyle(Object.fromEntries(Object.entries(rule.getStyle()).filter(([name]) => !names.includes(name))));
   }
 
+  /** Whether this is a column or a box, or in one. Rows in there are for small things, like a logo beside its name. */
+  const isInside = (element) => Boolean(element.closest("main .column, main .card"));
+
   /** The steps of the grid on the page, for a row or for the box that a section's content is in. */
   function gridOf(element) {
     const box = element.getBoundingClientRect();
@@ -105,7 +109,7 @@ export function setupColumns({ editor, frame, parts }) {
     const left = box.left + parseFloat(paddingLeft);
     const width = box.right - parseFloat(paddingRight) - left;
     const row = element.matches(".columns") ? element : element.querySelector(":scope > .columns");
-    const gap = row ? parseFloat(style(row).columnGap) || 0 : 32;
+    const gap = row ? parseFloat(style(row).columnGap) || 0 : isInside(element) ? INNER_GAP : 32;
     return { left, width, gap, step: (width + gap) / STEPS };
   }
 
@@ -119,9 +123,12 @@ export function setupColumns({ editor, frame, parts }) {
   function write(row, places) {
     const wide = !editor.Devices.getSelected()?.getWidthMedia();
     const all = columnsOf(row);
+    const inner = isInside(row.getEl().parentElement);
     give(row, { display: "grid", "grid-template-columns": `repeat(${STEPS}, minmax(0, 1fr))` });
     all.forEach((one, i) => {
       give(one, { "grid-column-start": String(places[i].start), "grid-column-end": `span ${places[i].span}`, "grid-row-start": "1", "min-width": "0" });
+      // A column has the whole width on a phone, so what's side by side in it can stay that way.
+      if (inner) return;
       // Four or more get too narrow on a tablet, so they go two by two.
       if (wide && all.length > 3) give(one, { "grid-column-start": "auto", "grid-column-end": "span 6", "grid-row-start": "auto" }, TABLET);
       else if (wide) take(one, ["grid-column-start", "grid-column-end", "grid-row-start"], TABLET);
@@ -197,82 +204,91 @@ export function setupColumns({ editor, frame, parts }) {
 
   function find(x, y) {
     const under = page().elementFromPoint(x, y);
-    const section = under?.closest("main > section");
-    const wrap = section?.querySelector(":scope > .wrap");
-    if (!wrap) return null;
-    const grid = gridOf(wrap);
+    const wrap = under?.closest("main > section")?.querySelector(":scope > .wrap");
+    return wrap ? findIn(wrap, x, y, 0) : null;
+  }
+
+  /** The spot in a section's content, or in a column or box when it's deeper. */
+  function findIn(box, x, y, depth) {
+    const grid = gridOf(box);
     const step = between(Math.floor((x - grid.left + grid.gap / 2) / grid.step) + 1, 1, STEPS);
     const across = ({ start, span }) => ({ left: grid.left + (start - 1) * grid.step, width: span * grid.step - grid.gap });
     const own = columnFor(moving)?.getEl();
     const source = moving?.getEl();
+    if (source?.contains(box)) return { kind: "none" };
     // The content of a section can be a row itself.
-    const isRow = wrap.matches(".columns");
-    if (!isRow && style(wrap).display !== "block") return null;
-    const items = isRow ? [wrap] : [...wrap.children].filter((one) => one.getBoundingClientRect().height || one.children.length);
+    const isRow = !depth && box.matches(".columns");
+    if (!isRow && !["block", "flow-root", "grid"].includes(style(box).display)) return null;
+    if (!isRow && !depth && style(box).display === "grid") return null;
+    const items = isRow ? [box] : [...box.children].filter((one) => one.getBoundingClientRect().height || one.children.length);
+    // In a column, something takes the room there is.
+    const wanted = depth ? STEPS : width;
 
-    /** A row of its own, before the item at this index. */
-    const newRow = (index) => {
-      const place = freePlace([], step, width);
+    /** Before the item at this index: a row of its own, or just above it in a column. */
+    const above = (index) => {
       const before = items[index - 1];
       const after = items[index];
-      const line = before && after ? (boxOf(before).bottom + boxOf(after).top) / 2 : before ? boxOf(before).bottom + 12 : after ? boxOf(after).top - 12 : boxOf(wrap).top + 20;
-      return { kind: "row", wrap, before: after ?? null, place, box: { ...across(place), top: line - 6, height: 12 } };
+      const room = boxOf(box);
+      const line = before && after ? (boxOf(before).bottom + boxOf(after).top) / 2 : before ? boxOf(before).bottom + (depth ? 6 : 12) : after ? boxOf(after).top - (depth ? 6 : 12) : room.top + (depth ? room.height / 2 : 20);
+      if (depth) return { kind: "in", into: box, before: after ?? null, box: { left: grid.left, width: grid.width, top: line - 4, height: 8 } };
+      const place = freePlace([], step, width);
+      return { kind: "row", wrap: box, before: after ?? null, place, box: { ...across(place), top: line - 6, height: 12 } };
     };
     const at = items.findIndex((one) => y <= boxOf(one).bottom);
     const item = items[at];
-    if (!item) return newRow(items.length);
-    const box = boxOf(item);
-    if (y < box.top) return newRow(at);
-    const beside = (place) => ({ ...across(place), top: box.top, height: Math.max(box.height, 24) });
+    if (!item) return above(items.length);
+    const { top, bottom, left, right, height } = boxOf(item);
+    if (y < top) return above(at);
+    const beside = (place) => ({ ...across(place), top, height: Math.max(height, 24) });
+    const edgeOf = (line) => ({ left: line - 5, width: 10, top, height });
 
     if (item.matches(".columns")) {
-      const edge = Math.min(14, box.height / 5);
-      if (y < box.top + edge) return newRow(at);
-      if (y > box.bottom - edge) return newRow(at + 1);
+      const edge = Math.min(depth ? 5 : 8, height / 6);
+      if (y < top + edge) return above(at);
+      if (y > bottom - edge) return above(at + 1);
       const row = modelOf(item);
       const all = columnsOf(row);
       const places = read(row);
-      const others = places.filter((_, i) => all[i].getEl() !== own);
-      const place = freePlace(others, step, width);
+      const place = freePlace(places.filter((_, i) => all[i].getEl() !== own), step, wanted);
       if (place) return { kind: "slot", row: item, place, box: beside(place) };
       const i = places.findIndex((one, j) => all[j].getEl() !== own && step >= one.start && step <= endOf(one));
       if (i < 0) return { kind: "none" };
       const near = all[i].getEl();
-      const { left, right, top, width: wide } = boxOf(near);
-      const filled = near.children.length || near.textContent.trim();
-      const zone = filled ? Math.min(wide / 4, 90) : 0;
-      const side = x < left + zone ? "left" : x > right - zone ? "right" : "";
-      // Six is as many as anyone can read next to each other.
-      if (side && all.length < 6 + (own?.parentElement === item ? 1 : 0)) {
-        return { kind: "squeeze", row: item, near, side, box: { left: (side === "left" ? left - grid.gap / 2 : right + grid.gap / 2) - 5, width: 10, top: box.top, height: box.height } };
+      const room = boxOf(near);
+      // An empty column is there to be filled, so only the gap next to it makes a new one.
+      const zone = near.children.length || near.textContent.trim() ? Math.min(room.width * 0.12, 36) : 0;
+      const side = x < room.left + zone ? "left" : x > room.right - zone ? "right" : "";
+      // Six is as many as anyone can read next to each other, and in a column that's three.
+      if (side && all.length < (depth ? 3 : 6) + (own?.parentElement === item ? 1 : 0)) {
+        return { kind: "squeeze", row: item, near, side, box: edgeOf(side === "left" ? room.left - grid.gap / 2 : room.right + grid.gap / 2) };
       }
-      // Into the column, or a box in it, above or below what's there.
-      let into = under.closest(".column, .card");
-      if (!into || !near.contains(into) || source?.contains(into)) into = near;
-      const inner = [...into.children];
-      const index = inner.findIndex((one) => y < boxOf(one).top + boxOf(one).height / 2);
-      const room = boxOf(into);
-      const line = index >= 0 ? boxOf(inner[index]).top - 6 : inner.length ? boxOf(inner.at(-1)).bottom + 6 : top + room.height / 2;
-      return { kind: "in", into, before: inner[index] ?? null, box: { left: room.left, width: room.width, top: line - 4, height: 8 } };
+      return findIn(near, x, y, depth + 1);
     }
 
     if (item === source) {
+      if (depth) return { kind: "none" };
       const place = freePlace([], step, width);
       return { kind: "slot", item, place, box: beside(place) };
     }
+    // Into a box, unless the pointer is right at its edge.
+    if (item.matches(".card") && x > left + 14 && x < right - 14 && y > top + 14 && y < bottom - 14) return findIn(item, x, y, depth + 1);
     if (item.matches(SINGLE)) {
-      const seen = looks(item);
-      const [from] = placesFor([{ left: seen.left, width: Math.max(seen.width, grid.step) }], grid);
-      const place = Math.abs(y - (box.top + box.height / 2)) < Math.max(box.height * 0.35, 14) && freePlace([from], step, width);
-      if (place) return { kind: "slot", item, from, place, box: beside(place) };
-      if (x > grid.left + grid.width - 90 || x < grid.left + 60) {
-        const side = x < grid.left + 60 ? "left" : "right";
-        return { kind: "squeeze", item, near: item, side, box: { left: side === "left" ? grid.left - 16 : grid.left + grid.width + 6, width: 10, top: box.top, height: box.height } };
+      const middle = Math.abs(y - (top + height / 2)) < Math.max(height * 0.35, depth ? 9 : 14);
+      if (middle && depth < 3) {
+        const seen = looks(item);
+        // All the steps it touches, or its words would go onto a second line.
+        const first = between(Math.floor((seen.left - grid.left + 1) / grid.step) + 1, 1, STEPS);
+        const from = { start: first, span: between(Math.ceil((seen.right + grid.gap - grid.left) / grid.step), first, STEPS) - first + 1 };
+        const place = freePlace([from], step, wanted);
+        if (place) return { kind: "slot", item, from, place, box: beside(place) };
+        const zone = depth ? grid.width * 0.3 : 75;
+        const side = x < grid.left + zone ? "left" : x > grid.left + grid.width - zone ? "right" : "";
+        if (side) return { kind: "squeeze", item, near: item, side, box: edgeOf(side === "left" ? grid.left - (depth ? 0 : 11) : grid.left + grid.width + (depth ? 0 : 11)) };
       }
-      return newRow(y < box.top + box.height / 2 ? at : at + 1);
+      return above(y < top + height / 2 ? at : at + 1);
     }
     // Something ready-made has a layout of its own, which GrapesJS can put things in.
-    return y < box.top + 14 ? newRow(at) : y > box.bottom - 14 ? newRow(at + 1) : null;
+    return y < top + 14 ? above(at) : y > bottom - 14 ? above(at + 1) : null;
   }
 
   function follow({ clientX, clientY }) {
@@ -334,6 +350,7 @@ export function setupColumns({ editor, frame, parts }) {
   function giveRow(item, place) {
     const [row] = item.parent().append('<div class="columns"></div>', { at: item.index() });
     const [column] = row.append('<div class="column"></div>');
+    if (isInside(row.getEl().parentElement)) give(row, { "column-gap": `${INNER_GAP}px`, "row-gap": `${INNER_GAP}px`, "align-items": "center" }, "");
     item.move(column, { at: 0 });
     write(row, [place]);
     return row;
@@ -428,8 +445,32 @@ export function setupColumns({ editor, frame, parts }) {
   function tidy(old, it) {
     const { column, row } = old ?? {};
     if (column && column !== it && column.parent() && !columnsOf(column).length) column.remove();
-    if (row?.parent() && !columnsOf(row).length) row.remove();
+    if (!row?.parent()) return;
+    const left = columnsOf(row);
+    if (!left.length) row.remove();
+    else if (left.length === 1 && !has(left[0], "card") && isInside(row.getEl().parentElement)) {
+      // Nothing's beside it any more, so it goes back to being straight in the column.
+      for (const one of columnsOf(left[0])) one.move(row.parent(), { at: row.index() });
+      row.remove();
+    }
   }
+
+  /** An empty column next to something, to put something in. */
+  function addBeside(it) {
+    const own = columnFor(it);
+    const row = own?.parent() ?? giveRow(it, { start: 1, span: STEPS });
+    const column = own ?? it.parent();
+    const { index, places } = squeeze(read(row), columnsOf(row).indexOf(column), "right");
+    const [added] = row.append('<div class="column"></div>', { at: column.index() + 1 });
+    write(row, places);
+    return columnsOf(row)[index] ?? added;
+  }
+  const canHaveBeside = (it) => {
+    const element = it?.getEl();
+    if (!element?.matches?.("main .wrap *") || !element.matches(SINGLE) || element.matches("li a, p a")) return false;
+    const row = columnFor(it)?.parent();
+    return !row || columnsOf(row).length < (isInside(row.getEl().parentElement) ? 3 : 6);
+  };
 
   /** Where something is before it's dragged, for putting it back and for cleaning up after it. */
   function remember(it) {
@@ -445,5 +486,5 @@ export function setupColumns({ editor, frame, parts }) {
   /** Something straight in a section's content can get a place too, once its edge is dragged. */
   const canHaveRow = (it) => Boolean(it?.getEl()?.matches?.("main > section > .wrap > *") && it.getEl().matches(SINGLE));
 
-  return { start, stop, place, read, write, show, hide, columnsOf, gridOf, giveRow, holder, canHaveRow, remember };
+  return { start, stop, place, read, write, show, hide, columnsOf, gridOf, giveRow, holder, canHaveRow, remember, addBeside, canHaveBeside };
 }

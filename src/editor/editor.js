@@ -1,4 +1,5 @@
 import { blocks } from "./blocks.js";
+import { build, readAnswer } from "./ai.js";
 import { START, WHERE, complete, contrast, firstColor, fonts, recolor } from "./brand.js";
 import { setupColumns, spanOf } from "./columns.js";
 import { setupDropdowns } from "./dropdown.js";
@@ -209,6 +210,28 @@ setupDropdowns();
 
 const pageNames = document.body.appendChild(element("datalist", "", { id: "page-names" }));
 
+/** The ids that GrapesJS gives, which mean nothing to anyone. */
+const AUTOMATIC = /^i(?=\w*\d)[a-z\d]{3,}$/;
+
+/** A name for a section, so that links can lead to it. */
+editor.TraitManager.addType("place-name", {
+  createInput: () => element("input", "", { type: "text", placeholder: "Such as prices", maxLength: 40 }),
+  onEvent({ elInput, component }) {
+    let name = elInput.value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^[\d-]+|-+$/g, "");
+    if (AUTOMATIC.test(name)) name = `at-${name}`;
+    const taken = new Set([...editor.Canvas.getDocument().querySelectorAll("[id]")].filter((one) => one !== component.getEl()).map((one) => one.id));
+    for (let i = 2, first = name; taken.has(name); i++) name = `${first}-${i}`;
+    elInput.value = name;
+    // Styles for this one are tied to its id, and move along with it.
+    component.setId(name || editor.Components.Component.getNewId());
+    drawNames();
+  },
+  onUpdate({ elInput, component }) {
+    const id = component.getAttributes().id ?? "";
+    elInput.value = AUTOMATIC.test(id) ? "" : id;
+  },
+});
+
 /** An address field that offers the pages of the site. */
 editor.TraitManager.addType("page-link", {
   createInput() {
@@ -248,7 +271,7 @@ editor.Components.addType("link", {
 // A section only goes between other sections. Wherever it's let go, it lands in the nearest gap.
 editor.Components.addType("page-section", {
   isComponent: (el) => el.tagName === "SECTION" && { type: "page-section" },
-  model: { defaults: { tagName: "section", name: "Section", draggable: (_, target) => target === parts.page } },
+  model: { defaults: { tagName: "section", name: "Section", traits: [{ type: "place-name", name: "place", label: "Name, for links to it" }], draggable: (_, target) => target === parts.page } },
 });
 
 editor.Components.addType("image", {
@@ -362,7 +385,7 @@ function freshCopy(html) {
     const was = one.id;
     const own = rules().filter((rule) => rule.selectorsToString({ skipState: true }) === `#${was}`);
     // An id that someone typed is a place that links lead to, so it stays.
-    if (!own.length && !/^i(?=\w*\d)[a-z\d]{3,}$/.test(was)) continue;
+    if (!own.length && !AUTOMATIC.test(was)) continue;
     one.id = editor.Components.Component.getNewId();
     for (const link of body.querySelectorAll(`a[href="#${CSS.escape(was)}"]`)) link.setAttribute("href", `#${one.id}`);
     for (const rule of own) editor.Css.setIdRule(one.id, { ...rule.getStyle() }, { mediaText: rule.get("mediaText") || "", state: rule.get("state") || "" });
@@ -508,6 +531,10 @@ editor.Commands.add("section-below", () => {
   editor.Canvas.scrollTo(added, { behavior: "smooth", block: "nearest" });
   openTab("blocks");
 });
+editor.Commands.add("add-beside", () => {
+  editor.select(columns.addBeside(editor.getSelected()));
+  openTab("blocks");
+});
 const arrow = (path) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
 const TOOLS = { "tlb-move": "Drag", "tlb-clone": "Copy", "tlb-delete": "Delete" };
 const tool = (command, title, label) => ({ command, label, named: true, attributes: { title } });
@@ -525,6 +552,7 @@ editor.on("component:selected", (component) => {
       tool("section-below", "Add a section below", arrow("M12 5v14M5 12h14")), tool("section-keep", "Save to use again", arrow("M7 4h10v16l-5-4-5 4z")));
   }
   if (projectsIn(component)) more.push(tool("edit-projects", "Edit the projects", arrow("M5 7h14M5 12h14M5 17h8")));
+  if (columns.canHaveBeside(component)) more.push(tool("add-beside", "Put something beside it", arrow("M4 5h7v14H4zM18 8v8M14 12h8")));
   if (element.matches(TEXTS)) more.push(tool("text-smaller", "Smaller text", '<b class="less">A</b>'), tool("text-bigger", "Bigger text", "<b>A</b>"));
   component.set("toolbar", [...more, ...own]);
 });
@@ -1120,6 +1148,12 @@ editor.on("asset:remove", async (removed) => {
 
 // The page list and buttons
 
+/** What address fields offer: the pages, and the sections on this one that have a name. */
+function drawNames() {
+  const named = parts.page ? pieces().map((one) => one.getAttributes().id).filter((id) => id && !AUTOMATIC.test(id)) : [];
+  pageNames.replaceChildren(...site.pages.map((page) => element("option", page.title, { value: `${page.slug}.html` })), ...named.map((id) => element("option", `On ${here.title}`, { value: `${slug}.html#${id}` })));
+}
+
 function drawPages() {
   $("#site-name").textContent = site.name;
   $("#page-title").textContent = here.title;
@@ -1149,7 +1183,7 @@ function drawPages() {
     folder.append(summary, ...site.pages.filter((one) => one.folder === page.folder).map(linkTo));
     return folder;
   }));
-  pageNames.replaceChildren(...site.pages.map((page) => element("option", page.title, { value: `${page.slug}.html` })));
+  drawNames();
 }
 drawPages();
 
@@ -1289,8 +1323,8 @@ $("#delete-page").onclick = async () => {
 };
 
 async function openSettings() {
-  const { language, css, head } = await api("GET", "settings");
-  openForm("#dialog-settings", { language, css, head }, async (given) => {
+  const { language, css, head, smooth } = await api("GET", "settings");
+  openForm("#dialog-settings", { language, css, head, smooth }, async (given) => {
     site = await api("PUT", "settings", given);
     drawPages();
     // The page on screen shows custom.css too.
@@ -1300,6 +1334,202 @@ async function openSettings() {
 $("#open-settings").onclick = withSaved(openSettings);
 
 const brokenLinks = (broken) => (broken.length ? ["These links lead to a page that isn't there:", list(broken.map((one) => `${one.href}, on ${one.page}`))] : []);
+
+// Building with an AI
+
+const aiForm = $("#ai .on");
+const EXPLAIN = {
+  section: () => {
+    const section = editor.getSelected() && partOfPage(editor.getSelected());
+    const words = section?.getEl().querySelector("h1, h2, h3")?.textContent.trim();
+    return section ? `It changes the section you selected${words ? `: ${words.slice(0, 60)}` : ""}.` : "Select a section on the page first.";
+  },
+  add: () => (editor.getSelected() && partOfPage(editor.getSelected()) ? "It goes under the section you selected." : "It goes at the end of this page."),
+  page: () => `It writes ${here.title} again, with what's on it now as a start.`,
+  site: () => "It writes a few pages and picks colors. Pages with the same address are replaced.",
+};
+const WISHES = { section: "Make it two columns, with the picture on the right", add: "Questions people ask about our prices", page: "Shorter, friendlier, and with our opening hours", site: "A website for a bakery in Tulsa. We bake sourdough, open Tuesday to Saturday, and take orders by phone." };
+let scopeOfAi = "add";
+let building = null;
+
+function drawAi() {
+  const { ready } = site.ai;
+  $("#ai .off").hidden = ready;
+  aiForm.hidden = !ready;
+  for (const button of document.querySelectorAll("[data-build]")) button.setAttribute("aria-pressed", String(button.dataset.build === scopeOfAi));
+  $("#ai .about").textContent = EXPLAIN[scopeOfAi]();
+  aiForm.elements.wish.placeholder = `For example: ${WISHES[scopeOfAi]}`;
+}
+for (const button of document.querySelectorAll("[data-build]")) {
+  button.onclick = () => {
+    scopeOfAi = button.dataset.build;
+    drawAi();
+  };
+}
+editor.on("component:selected component:deselected", () => setTimeout(drawAi));
+
+let models = null;
+async function drawModels(found) {
+  const select = aiForm.elements.model;
+  models = found ?? models;
+  if (!models) {
+    select.replaceChildren(element("option", site.ai.model, { value: site.ai.model }));
+    ({ models } = await api("GET", "ai/models"));
+  }
+  select.replaceChildren(...models.map(({ id, name }) => element("option", name, { value: id })));
+  if (!models.some((one) => one.id === site.ai.model)) select.prepend(element("option", site.ai.model, { value: site.ai.model }));
+  select.value = site.ai.model;
+}
+$("#tab-ai").addEventListener("click", () => {
+  drawAi();
+  if (site.ai.ready && !models) drawModels().catch((error) => ($("#ai .error").textContent = error.message));
+});
+aiForm.elements.model.onchange = async ({ target }) => {
+  $("#ai .error").textContent = "";
+  try {
+    site.ai = await api("PUT", "ai", { model: target.value });
+  } catch (error) {
+    target.value = site.ai.model;
+    $("#ai .error").textContent = error.message;
+  }
+};
+
+function openAi() {
+  const dialog = $("#dialog-ai");
+  const { kind, key } = dialog.querySelector("form").elements;
+  const draw = () => {
+    const other = kind.value === "other";
+    dialog.querySelector(".other").hidden = !other;
+    const where = dialog.querySelector(".where");
+    const link = (href, text) => element("a", text, { href, target: "_blank", rel: "noopener" });
+    where.replaceChildren(...(other ? ["Leave it empty if it doesn't need one."] : ["Make one at ", kind.value === "claude" ? link("https://console.anthropic.com/settings/keys", "console.anthropic.com") : link("https://platform.openai.com/api-keys", "platform.openai.com"), ". It isn't your password, and a paid chat subscription doesn't come with one."]));
+    key.placeholder = site.ai.ready && kind.value === site.ai.kind ? "Leave it empty to keep the one you have" : "";
+  };
+  kind.onchange = draw;
+  dialog.querySelector(".plain").hidden = isSecureContext;
+  $("#disconnect-ai").hidden = !site.ai.ready;
+  $("#disconnect-ai").onclick = async () => {
+    site.ai = await api("DELETE", "ai").catch((error) => (notice(error.message), site.ai));
+    models = null;
+    dialog.close();
+    drawAi();
+  };
+  openForm("#dialog-ai", { kind: site.ai.kind || "claude", address: site.ai.address, key: "" }, async (given) => {
+    const { models: found, ...ai } = await api("POST", "ai", given);
+    site.ai = ai;
+    drawAi();
+    await drawModels(found);
+  }, () => (key.value = ""));
+  draw();
+}
+$("#connect-ai").onclick = openAi;
+$("#change-ai").onclick = openAi;
+
+/** The styles that an AI made before for what's in here. It has to know them to change them. */
+function stylesIn(html) {
+  const names = new Set([...html.matchAll(/\bx-[\w-]+/g)].map(([name]) => `.${name}`));
+  return rules().filter((rule) => (nameOf(rule).match(/\.x-[\w-]+/g) ?? []).some((name) => names.has(name))).map((rule) => rule.toCSS()).join("\n");
+}
+
+/** Puts new sections in the place of the one at this index, or at the end of the page. */
+function putSections(html, { at, replace }) {
+  editor.select();
+  const list = pieces();
+  const old = at === undefined ? null : list[at];
+  const added = parts.page.append(html, { at: old ? old.index() + 1 : parts.page.components().length });
+  if (replace) old?.remove();
+  const [first] = [added].flat().filter((one) => one.getEl()?.nodeType === 1);
+  if (!first) return;
+  editor.select(first);
+  editor.Canvas.scrollTo(first, { behavior: "smooth", block: "start" });
+}
+
+/** The pages that are there already are changed like someone would do it by hand, so Undo works. */
+async function putSite(pages) {
+  const there = pages.filter((page) => site.pages.some((one) => one.slug === page.slug));
+  for (const { slug: to, title, description, html } of pages) {
+    if (there.some((page) => page.slug === to)) continue;
+    // New looks have to be saved before a page that needs them.
+    note();
+    await save();
+    await api("POST", "pages", { title, slug: to, folder: "", menu: true, html: `<main>\n${html}\n</main>` });
+    if (description) await api("PATCH", `pages/${to}`, { title, slug: to, folder: "", description });
+    await pagesChanged(slug);
+  }
+  for (const page of there) {
+    if (slug !== page.slug) await openPage(page.slug);
+    editor.select();
+    parts.page.components(page.html);
+    note();
+    await save();
+  }
+  if (slug !== "index") await openPage("index");
+}
+
+aiForm.onsubmit = async (event) => {
+  event.preventDefault();
+  if (building) return;
+  const state = $("#ai .state");
+  const problem = $("#ai .error");
+  const [go, stop] = $("#ai .go").children;
+  problem.textContent = "";
+  state.textContent = "";
+  const wish = aiForm.elements.wish.value.trim();
+  const scope = scopeOfAi;
+  const selected = editor.getSelected() && partOfPage(editor.getSelected());
+  if (scope === "section" && !selected) return void (problem.textContent = "Select a section on the page first.");
+  if (scope === "site" && !(await ask({ title: "Write the whole site?", message: ["It picks colors and writes a few pages. Pages that have the same address are replaced, such as Home. The others stay.", "Undo takes back each page it replaced. New pages stay until you delete them."], yes: "Write it", cancel: true }))) return;
+  const from = slug;
+  const at = selected ? pieces().indexOf(selected) : undefined;
+  const html = scope === "site" ? "" : scope === "section" ? selected.toHTML() : parts.page.getInnerHTML();
+  building = new AbortController();
+  go.classList.add("busy");
+  go.disabled = true;
+  stop.hidden = false;
+  stop.onclick = () => building?.abort();
+  const began = Date.now();
+  let written = "";
+  const tick = () => {
+    const seconds = Math.round((Date.now() - began) / 1000);
+    const count = (written.match(/<section\b/g) ?? []).length;
+    state.textContent = written ? `Writing${count ? `, ${count} ${count === 1 ? "section" : "sections"} so far` : ""}. ${seconds} seconds` : `Thinking. ${seconds} seconds`;
+  };
+  const timer = setInterval(tick, 1000);
+  tick();
+  try {
+    const answer = await build({ scope, wish, html, styles: stylesIn(html), title: here.title, colors: colors() }, { token, signal: building.signal, progress: (text) => (written = text) });
+    const found = readAnswer(answer, { images: site.assets.map((name) => `assets/${name}`), html });
+    if (scope === "site" ? !found.pages.length : !found.html) throw new Error("There was nothing to use in its answer. Try again, or choose another model.");
+    if (slug !== from) await openPage(from);
+    if (found.colors && scope === "site") {
+      const next = useColors(found.colors);
+      site.colors = next;
+      site = await api("PUT", "settings", { colors: next });
+    }
+    // After the colors, since these are written in the new ones already.
+    if (found.css) editor.Css.addRules(found.css);
+    bringLooks(found.html + found.pages.map((page) => page.html).join(""));
+    if (scope === "site") await putSite(found.pages);
+    else if (scope === "page") {
+      editor.select();
+      parts.page.components(found.html);
+      editor.Canvas.getWindow()?.scrollTo(0, 0);
+    } else putSections(found.html, { at, replace: scope === "section" });
+    note();
+    aiForm.elements.wish.value = "";
+    state.textContent = "Done. Read it through, because an AI can get facts wrong. Undo takes it back.";
+  } catch (error) {
+    state.textContent = building.signal.aborted ? "Stopped. Nothing changed." : "";
+    if (!building.signal.aborted) problem.textContent = error.message;
+  } finally {
+    clearInterval(timer);
+    building = null;
+    go.classList.remove("busy");
+    go.disabled = false;
+    stop.hidden = true;
+    drawAi();
+  }
+};
 
 // New versions
 

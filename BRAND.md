@@ -14,6 +14,8 @@ OSSite's code is under the [GNU Affero General Public License, version 3](LICENS
 | --- | --- |
 | Icon in the browser tab and on the sign-in page | `docs/icon.svg` |
 | Logo in the editor | `docs/mark.svg` |
+| The logo by itself, for light and dark backgrounds | `docs/logo.svg`, `docs/logo-white.svg` |
+| The logo with the name | `docs/wordmark.svg`, `docs/wordmark-white.svg` |
 | Name in the editor | `src/editor/index.html` |
 | Name on the sign-in page | `src/sign-in.js` |
 | Editor's colors | The top of `src/editor/editor.css` and `src/editor/sign-in.css` |

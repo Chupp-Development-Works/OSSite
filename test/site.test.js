@@ -323,3 +323,16 @@ test("a page can start as a copy", (t) => {
   site.addPage({ title: "Copy", slug: "copy", folder: "", menu: true, html: "<main><h1>Copied</h1></main>" });
   assert.match(site.open("copy").page, /Copied/);
 });
+
+test("links to a place on the same page scroll there", (t) => {
+  const { site } = newSite(t);
+  const open = site.open("index");
+  site.save("index", { ...open, header: '<header class="site-header"><a href="index.html#prices">Prices</a><a href="about.html#us">Us</a></header>', page: '<main><section id="prices"><h1>Prices</h1></section></main>' });
+  assert.match(page(site, "index.html"), /<a href="#prices">Prices<\/a><a href="about\.html#us">/);
+  assert.match(page(site, "about.html"), /<a href="index\.html#prices">Prices<\/a><a href="#us">/);
+  assert.match(page(site, "index.html", { clean: true }), /<a href="#prices">/);
+  assert.match(page(site, "index.html"), /scroll-behavior:smooth[^<]*prefers-reduced-motion/);
+  site.saveSettings({ smooth: false });
+  assert.doesNotMatch(page(site, "index.html"), /scroll-behavior/);
+  assert.equal(site.info().smooth, false);
+});

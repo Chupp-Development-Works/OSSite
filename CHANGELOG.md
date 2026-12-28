@@ -3,6 +3,13 @@
 Copies of OSSite read this file to see if there's a newer version. Add each version at the top, with
 the same number as in `package.json`.
 
+## 0.7.0
+
+- An AI can build sections, pages or a whole site from what you tell it, with your own account at Claude or OpenAI, or with one at home
+- Put things beside each other inside a column or a box, such as a logo and its name
+- Give a section a name on the **Options** tab, and links to it scroll there smoothly
+- **Put something beside it** in the toolbar makes the room for you
+
 ## 0.6.0
 
 - Put things anywhere on the page, on a grid of 12 steps that shows while you drag

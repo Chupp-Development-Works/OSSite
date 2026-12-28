@@ -27,6 +27,9 @@ export function build(site, { clean = false } = {}) {
   const custom = site.readOptional("custom.css");
   // It can be missing if the file was removed by hand.
   const icon = site.assets().includes(info.icon) && `assets/${info.icon}`;
+  // A header that stays at the top would cover the start of the place that a link leads to.
+  const covered = /\.site-header\s*\{[^}]*position:\s*sticky/.test(site.read("styles.css"));
+  const smooth = info.smooth && `<style>html{scroll-behavior:smooth${covered ? ";scroll-padding-top:80px" : ""}}@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}</style>`;
   const menu = /\bclass="[^"]*\b(?:menu-toggle|menu-folder)\b/.test(header + footer);
   const files = new Map();
   const broken = [];
@@ -35,6 +38,8 @@ export function build(site, { clean = false } = {}) {
   for (const page of info.pages) {
     const links = (html, current) =>
       mapLinks(html, (link, href) => {
+        // A place on this page itself. Without the page's name, it's never loaded again.
+        if (link.slug === page.slug && link.rest.startsWith("#") && page.slug !== "404") return link.rest;
         if (slugs.has(link.slug)) return address(link.slug) + link.rest;
         if (link.explicit && !broken.some((one) => one.page === current && one.href === href)) broken.push({ page: current, href });
       });
@@ -55,6 +60,7 @@ export function build(site, { clean = false } = {}) {
       `<title>${escapeHtml(title)}</title>`,
       page.description && `<meta name="description" content="${escapeHtml(page.description)}">`,
       icon && `<link rel="icon" href="${icon}">`,
+      smooth,
       '<link rel="stylesheet" href="styles.css">',
       custom.trim() && '<link rel="stylesheet" href="custom.css">',
       menu && '<script src="menu.js" defer></script>',
