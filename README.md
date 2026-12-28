@@ -111,7 +111,7 @@ It makes a password, prints the address to open, and starts by itself with the s
 
 OSSite opens with all your sites. Select one to work on it, and **All sites** at the top left to come back. The dots under a site have the rest:
 
-- **Settings** has its name and its group. A group is for sites that belong together, such as all of Grandma's. Each group gets its own place in the sidebar.
+- **Settings** has its name and its group. A group is for sites that belong together. Each group gets its own place in the sidebar.
 - **Make a copy** makes a new site from it. The copy isn't published, and has no web address yet.
 - **Delete** moves it to **Deleted** in the sidebar. You can put it back from there, or delete it for good. If it's published, the website stays on the internet until you [take it offline](#publish-to-cloudflare-pages).
 
