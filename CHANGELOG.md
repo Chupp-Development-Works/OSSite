@@ -3,6 +3,11 @@
 Copies of OSSite read this file to see if there's a newer version. Add each version at the top, with
 the same number as in `package.json`.
 
+## 0.10.0
+
+- Go back to an earlier version of your website with one click, under **Publish**
+- Take your website offline, and put it back whenever you want
+
 ## 0.9.1
 
 - Lock the header at the top with one click: select it and use the lock in its toolbar

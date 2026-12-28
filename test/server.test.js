@@ -137,7 +137,7 @@ const accountId = "0123456789abcdef0123456789abcdef";
 const token = "secret-token-value";
 
 /** Answers like Cloudflare's API, as far as its documentation describes it. */
-async function cloudflare(t, { projects = {}, fail = {} } = {}) {
+async function cloudflare(t, { projects = {}, fail = {}, moves = true } = {}) {
   const calls = [];
   const stored = new Map();
   let accepted = token;
@@ -155,7 +155,7 @@ async function cloudflare(t, { projects = {}, fail = {} } = {}) {
     const upload = request.url.startsWith("/pages/assets/");
     if (request.headers.authorization !== `Bearer ${upload ? "short-lived" : accepted}`) return answer(403, null, [{ code: 10000, message: "Authentication error" }]);
     if (request.url.startsWith("/accounts?")) return answer(403, null, [{ code: 9109, message: "Unauthorized to access requested resource" }]);
-    const [, name, more] = /^\/accounts\/\w+\/pages\/projects(?:\/([\w-]+)(?:\/([\w-]+))?)?$/.exec(request.url) ?? [];
+    const [, name, more, id] = /^\/accounts\/\w+\/pages\/projects(?:\/([\w-]+)(?:\/([\w-]+)(?:\/([\w-]+)\/rollback)?)?)?(?:\?.*)?$/.exec(request.url) ?? [];
     if (request.url.endsWith("check-missing")) return answer(200, JSON.parse(body).hashes.filter((hash) => !stored.has(hash)));
     if (request.url.endsWith("assets/upload")) return JSON.parse(body).forEach((file) => stored.set(file.key, file)), answer(200, null);
     if (request.url.endsWith("upsert-hashes")) return answer(200, null);
@@ -166,11 +166,22 @@ async function cloudflare(t, { projects = {}, fail = {} } = {}) {
     if (!name) return answer(200, Object.values(projects));
     if (!projects[name]) return answer(404, null, [{ code: 8000007, message: "Project not found" }]);
     if (more === "upload-token") return answer(200, { jwt: "short-lived" });
+    const made = (projects[name].deployments ??= []);
+    if (id) {
+      if (moves) projects[name].canonical_deployment = made.find((one) => one.id === id);
+      projects[name].shown = id;
+      return answer(200, { id });
+    }
+    if (more === "deployments" && request.method === "GET") return answer(200, made);
     if (more === "deployments") {
       const form = await new Response(body, { headers: { "content-type": request.headers["content-type"] } }).formData();
       projects[name].manifest = JSON.parse(form.get("manifest"));
       projects[name].branch = form.get("branch");
-      return answer(200, { id: "1", url: `https://1.${name}.pages.dev` });
+      const deployment = { id: `d${made.length + 1}`, url: `https://${made.length + 1}.${name}.pages.dev`, created_on: "2026-12-28T00:00:00Z", environment: "production", latest_stage: { name: "deploy", status: "success" }, deployment_trigger: { metadata: { commit_message: form.get("commit_message") } } };
+      made.unshift(deployment);
+      projects[name].canonical_deployment = deployment;
+      projects[name].shown = deployment.id;
+      return answer(200, deployment);
     }
     answer(200, projects[name]);
   });
@@ -245,6 +256,44 @@ test("problems at Cloudflare are explained", async (t) => {
   assert.match((await publish(off)).json().error, /can't be reached/);
   const unset = await start(t);
   assert.equal((await publish(unset)).json().code, "not_set_up");
+});
+
+for (const moves of [true, false]) {
+  test(`an earlier version can be put back, when Cloudflare ${moves ? "moves" : "keeps"} its latest deployment`, async (t) => {
+    const cf = await cloudflare(t, { moves });
+    const app = await start(t, cf.options);
+    await named(app);
+    const list = async () => (await app.api("GET", "versions")).json().versions.map(({ id, live, offline }) => `${id}${live ? " live" : ""}${offline ? " offline" : ""}`);
+    assert.deepEqual(await list(), []);
+    assert.equal((await app.api("POST", "publish", { offline: true })).json().code, "not_published");
+    await publish(app);
+    await publish(app);
+    assert.deepEqual(await list(), ["d2 live", "d1"]);
+    assert.equal((await app.api("POST", "versions", { id: "d1" })).json().url, "https://my-site.pages.dev");
+    assert.equal(cf.projects["my-site"].shown, "d1");
+    assert.deepEqual(await list(), ["d2", "d1 live"]);
+    assert.equal((await app.api("POST", "versions", { id: "d2" })).status, 200);
+    assert.deepEqual(await list(), ["d2 live", "d1"]);
+    assert.equal((await app.api("POST", "versions", { id: "../../other" })).json().code, "missing_version");
+
+    assert.equal((await app.api("POST", "publish", { offline: true })).status, 200);
+    assert.deepEqual(await list(), ["d3 live offline", "d2", "d1"]);
+    const { manifest } = cf.projects["my-site"];
+    assert.deepEqual(Object.keys(manifest).sort(), ["/404.html", "/index.html"]);
+    assert.match(Buffer.from(cf.stored.get(manifest["/index.html"]).value, "base64").toString(), /offline right now/);
+    await publish(app);
+    assert.deepEqual(await list(), ["d4 live", "d3 offline", "d2", "d1"]);
+  });
+}
+
+test("the versions of someone else's project are left alone", async (t) => {
+  const old = { name: "my-site", subdomain: "my-site.pages.dev", domains: [], deployments: [{ id: "theirs", created_on: "2026-01-01T00:00:00Z", latest_stage: { name: "deploy", status: "success" } }] };
+  const cf = await cloudflare(t, { projects: { "my-site": old } });
+  const app = await start(t, cf.options);
+  await named(app);
+  assert.deepEqual((await app.api("GET", "versions")).json().versions, []);
+  assert.equal((await app.api("POST", "versions", { id: "theirs" })).status, 404);
+  assert.equal(old.shown, undefined);
 });
 
 test("connecting Cloudflare checks the token and keeps it out of the site", async (t) => {

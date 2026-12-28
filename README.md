@@ -252,9 +252,13 @@ You need a free [Cloudflare account](https://dash.cloudflare.com/sign-up). The f
 
 Then choose an address and select **Publish**. OSSite makes the project for you. If your account already has a project with that name, it asks before it replaces that website.
 
+**Go back to an earlier version, or take it offline**, under **Publish**, lists what was on your website before. **Look at it** opens a version, and **Go back to it** puts it on your website right away. Your pages in the editor stay the way they are, so the next time you publish, those go up again.
+
+**Take it offline** replaces the website with a page that says it's offline. Nothing is deleted, and your domain stays connected. To put it back, publish again or go back to an earlier version. Every version also has a long address of its own that keeps working, so delete the project in the Cloudflare dashboard if it all has to be gone for good.
+
 To use your own domain, open the project in the Cloudflare dashboard and go to **Custom domains**.
 
-The token is kept in the folder `data`, next to OSSite and not in your site, and never goes back to the browser. **Disconnect**, under **Publish**, makes OSSite forget it. You can also put `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in `.env`, which wins.
+The token is kept in the folder `data`, next to OSSite and not in your site, and never goes back to the browser. **Disconnect**, under **Publish**, makes OSSite forget it. Your website stays online. You can also put `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in `.env`, which wins.
 
 ## Open it from another machine
 

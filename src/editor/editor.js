@@ -2075,12 +2075,17 @@ async function publish() {
   const dialog = $("#dialog-publish");
   const { account, fixed } = site.publishing;
   dialog.querySelector(".account span").textContent = account ? `Cloudflare account: ${account}` : "Connected to Cloudflare";
+  $("#open-versions").hidden = !site.project;
+  $("#open-versions").onclick = () => {
+    dialog.close();
+    void openVersions();
+  };
   $("#disconnect").hidden = fixed;
   $("#disconnect").onclick = async () => {
     dialog.close();
     try {
       ({ publishing: site.publishing } = await api("DELETE", "cloudflare"));
-      await ask({ title: "Disconnected", message: ["OSSite has forgotten the token. To make sure nobody can use it, delete it in Cloudflare too, under My Profile, then API Tokens."] });
+      await ask({ title: "Disconnected", message: ["Your website stays the way it is. OSSite has forgotten the token. To make sure nobody can use it, delete it in Cloudflare too, under My Profile, then API Tokens."] });
     } catch (error) {
       notice(error.message);
     }
@@ -2103,5 +2108,59 @@ async function publish() {
     const link = element("a", result.url, { href: result.url, target: "_blank", rel: "noopener" });
     ask({ title: "Your site is live", message: [link, "A new address can take a few minutes to work.", ...brokenLinks(result.broken)] });
   });
+}
+/** What was on the website before, and a way back to it. */
+async function openVersions() {
+  const dialog = $("#dialog-versions");
+  const box = $("#versions");
+  const state = dialog.querySelector(".state");
+  const problem = dialog.querySelector(".error");
+  const off = $("#take-offline");
+  const day = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+  const work = async (text, task) => {
+    problem.textContent = "";
+    state.textContent = text;
+    for (const button of dialog.querySelectorAll("button")) button.disabled = true;
+    try {
+      await task();
+    } catch (error) {
+      problem.textContent = error.message;
+      state.textContent = "";
+    } finally {
+      for (const button of dialog.querySelectorAll("button")) button.disabled = false;
+    }
+  };
+  const draw = async (said = "") => {
+    const { url, versions } = await api("GET", "versions");
+    state.replaceChildren(...(versions.length ? [said ? `${said} ` : "", element("a", url.replace("https://", ""), { href: url, target: "_blank", rel: "noopener" })] : ["Nothing was published from here yet."]));
+    off.hidden = !versions.length || versions.some((one) => one.live && one.offline);
+    box.replaceChildren(...versions.map((one) => {
+      const row = element("li");
+      const words = element("span");
+      const at = day.format(new Date(one.at));
+      words.append(element("strong", at), ...(one.offline ? [element("small", "The page that says it's offline")] : []));
+      const look = one.look ? element("a", "Look at it", { href: one.look, target: "_blank", rel: "noopener" }) : element("span");
+      const back = one.live ? element("span", "Live now", { className: "live" }) : element("button", "Go back to it", { type: "button", onclick: async () => {
+        if (!(await ask({ title: "Put this version on your website?", message: [`Visitors see the version from ${at} right away.`, "Your pages in here stay the way they are. The next time you publish, those go on the website again."], yes: "Put it on", cancel: true }))) return;
+        await work("Going back", async () => {
+          await api("POST", "versions", { id: one.id });
+          await draw("Done. It can take a minute until everyone sees it.");
+        });
+      } });
+      row.append(words, look, back);
+      return row;
+    }));
+  };
+  off.onclick = async () => {
+    if (!(await ask({ title: "Take your website offline?", message: ["Visitors only see that it's offline right now. Nothing is deleted, and your own domain stays connected.", "To put it back, publish again or go back to an earlier version. Earlier versions can still be opened by anyone who has their own long address. To remove it all for good, delete the project in the Cloudflare dashboard."], yes: "Take it offline", cancel: true, danger: true }))) return;
+    await work("Taking it offline", async () => {
+      await api("POST", "publish", { offline: true });
+      await draw("It's offline now. It can take a minute until everyone sees it.");
+    });
+  };
+  box.replaceChildren();
+  off.hidden = true;
+  dialog.showModal();
+  await work("Asking Cloudflare", draw);
 }
 $("#publish").onclick = withSaved(() => (site.publishing.ready ? publish() : connectCloudflare()));

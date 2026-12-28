@@ -200,9 +200,18 @@
   <h2>Publish your site</h2>
   <label>Address<span class="address"><input name="project" required maxlength="58" pattern="[a-z0-9]([a-z0-9\-]*[a-z0-9])?" autocomplete="off" spellcheck="false"><span>.pages.dev</span></span><small>If someone else has it, Cloudflare adds a few letters. You can use your own domain later.</small></label>
   <p>Everyone can see your site after this.</p>
+  <button type="button" id="open-versions">Go back to an earlier version, or take it offline</button>
   <p class="account"><span></span><button type="button" class="quiet" id="disconnect">Disconnect</button></p>
   <p class="error" role="alert"></p>
   <div class="buttons"><button type="button" data-close>Cancel</button><button class="primary">Publish</button></div>
+</form></dialog>
+
+<dialog id="dialog-versions"><form method="dialog">
+  <h2>What's on your website</h2>
+  <p class="state" role="status"></p>
+  <ul id="versions"></ul>
+  <p class="error" role="alert"></p>
+  <div class="buttons"><button type="button" class="danger" id="take-offline" hidden>Take it offline</button><button class="primary">Close</button></div>
 </form></dialog>
 
 <dialog id="dialog-sign-in" class="wide"><form method="dialog">

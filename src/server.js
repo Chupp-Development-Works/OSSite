@@ -8,7 +8,7 @@ import { fromBoxes, toBoxes } from "./code.js";
 import { Connection } from "./connection.js";
 import { SiteError } from "./errors.js";
 import { githubProjects } from "./github.js";
-import { publish } from "./publish.js";
+import { goBack, publish, versions } from "./publish.js";
 import { signInPage } from "./sign-in.js";
 import { MAX_ASSET } from "./store.js";
 import { templates } from "./templates.js";
@@ -114,6 +114,16 @@ export function createApp({ site, hosts = [], password = "", data = "", endpoint
   const auth = new Auth({ password, folder: data, endpoints });
   const updates = new Updates({ version, repository: repository.url, folder: data, source: endpoints.updates, install });
   let publishing = false;
+  /** Two changes to the website at the same moment could end up in any order. */
+  async function oneAtATime(task) {
+    if (publishing) throw new SiteError("It's being published already.", 409, "busy");
+    publishing = true;
+    try {
+      return await task();
+    } finally {
+      publishing = false;
+    }
+  }
 
   const digest = (value) => createHash("sha256").update(value).digest();
   const same = (a, b) => timingSafeEqual(digest(a), digest(b));
@@ -193,14 +203,13 @@ export function createApp({ site, hosts = [], password = "", data = "", endpoint
       case "DELETE cloudflare": return connection.disconnect(), { publishing: connection.summary() };
       case "POST export": return exportSite(site);
       case "POST publish": {
-        const { replace } = await readJson(request);
-        if (publishing) throw new SiteError("It's being published already.", 409, "busy");
-        publishing = true;
-        try {
-          return await publish(site, { ...connection.publishOptions(), replace: replace === true });
-        } finally {
-          publishing = false;
-        }
+        const { replace, offline } = await readJson(request);
+        return oneAtATime(() => publish(site, { ...connection.publishOptions(), replace: replace === true, offline: offline === true }));
+      }
+      case "GET versions": return versions(site, connection.publishOptions());
+      case "POST versions": {
+        const { id } = await readJson(request);
+        return oneAtATime(() => goBack(site, { ...connection.publishOptions(), id }));
       }
       default: throw new SiteError("There's nothing at this address.", 404, "not_found");
     }
