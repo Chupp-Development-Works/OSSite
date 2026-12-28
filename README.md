@@ -28,6 +28,7 @@ Your site is a plain folder of files. You can read it, change it by hand, keep i
 
 - Gives you layouts and elements to build your own pages from, and finished sections if you want them
 - Lists your projects, typed in by hand or brought in from GitHub
+- Lets you put things anywhere on the page, and they snap to a grid of 12 steps
 - Lets you drag the edge of columns, pictures and sections to size them
 - Saves your own sections, to use them again on other pages
 - Makes menus with dropdowns, which fold behind a button on phones
@@ -124,15 +125,26 @@ A page is made of sections, one under the other. Each has a layout with one or m
 2. Click an element, such as **Heading** or **Image**. It goes in the first empty column, or after what you've selected. You can also drag it.
 3. To fill another column, select that column first.
 
+To put something exactly where you want it, drag it there. That goes for blocks from the **Add** tab and for what's on the page already. A grid of 12 steps shows up, and an orange box shows where it lands:
+
+- in the empty space beside something, at the step you point at
+- between two things, in a row of its own
+- at the left or right edge of a column, as a new column there
+- inside a column, above or below what's in it
+
+Press Escape to put it back. On phones, everything in a row goes under each other, from left to right. Rows of four or more go two by two on tablets.
+
+**Outlines** in the top bar shows where every section, column and element is. Select a name to select its section. Only you see them.
+
 Select a section to move it up or down, copy it, or add an empty one below it.
 
 If you'd rather start from something finished, open **Ready-made** at the bottom of the **Add** tab. **Ready-made pages**, under it, fills a whole page. The words, numbers and prices in them are only examples, so replace all of them before you publish.
 
 ### Sizes
 
-Select something, and drag the handle on its edge. Columns have one between them, pictures and boxes have one for their width, and sections have one for the room in them. For text, the toolbar has a small and a big **A**. What you change on a wide screen gets a fitting size on phones.
+Select something, and drag the handle on its left or right edge. It moves over the same 12 steps, and columns that touch share their edge. Sections have a handle for the room in them, and pictures have one in the corner for their own size. For text, the toolbar has a small and a big **A**. What you change on a wide screen gets a fitting size on phones.
 
-**Branding** has sizes for the whole site: the text, how wide pages are, and how round buttons are. **Menu** has how tall the header is.
+To let one section use the whole page, select it and choose **Content width** on the **Style** tab. **Branding** has sizes for the whole site: the text, how wide pages are, and how round buttons are. **Menu** has how tall the header is.
 
 ### Projects
 

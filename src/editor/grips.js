@@ -2,6 +2,8 @@
  * Handles on the page, for changing a size by dragging. Sizes go in steps, so things keep lining
  * up without anyone having to aim. What's dragged on a wide screen gets a fitting size on phones.
  */
+import { moveEdge, STEPS } from "./columns.js";
+
 const PHONE = "(max-width: 600px)";
 const near = (value, step) => Math.round(value / step) * step;
 const between = (value, low, high) => Math.min(high, Math.max(low, value));
@@ -12,7 +14,7 @@ export const TEXTS = "h1, h2, h3, h4, h5, h6, p, a, li, ul, ol, blockquote, summ
 /** Big text gets smaller on phones, and small text stays as it is. */
 const onPhone = (size) => (size <= 28 ? size : Math.round(28 + (size - 28) * 0.3));
 
-export function setupGrips({ editor, frame, changed }) {
+export function setupGrips({ editor, frame, columns, changed }) {
   /** Styles for one thing only. Without a screen, they're for the one that's shown. */
   function give(component, style, screen) {
     const options = screen === undefined ? {} : { mediaText: screen };
@@ -29,31 +31,30 @@ export function setupGrips({ editor, frame, changed }) {
     return element.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight);
   };
 
-  /** Moves the edge between two columns. The others keep their width. */
-  function column(component, element) {
-    const row = component.parent();
-    const all = row.components().models.filter((one) => one.getEl()?.nodeType === 1);
-    const at = all.indexOf(component);
-    const next = all[at + 1];
-    if (!next) return null;
-    // Columns that don't fit side by side are on a second row. Dragging puts them all on one, so
-    // it starts from an equal share for each.
-    const wrapped = all.some((one) => one.getEl().offsetTop !== element.offsetTop);
-    const share = (inner(row.getEl()) - (parseFloat(getComputedStyle(row.getEl()).columnGap) || 0) * (all.length - 1)) / all.length;
-    const widths = all.map((one) => (wrapped ? share : one.getEl().offsetWidth));
-    const both = widths[at] + widths[at + 1];
-    const step = inner(row.getEl()) / 12;
-    const LEAST = 120;
-    if (both < LEAST * 2) return null;
+  /** Moves the left or right edge of a column over the steps of the grid. */
+  const edge = (side) => (component) => {
+    let own = columns.holder(component);
+    const grid = columns.gridOf(own ? own.parent().getEl() : component.getEl().parentElement);
+    let row = own?.parent();
+    let places = own ? columns.read(row) : [{ start: 1, span: STEPS }];
+    const at = own ? columns.columnsOf(row).indexOf(own) : 0;
+    let last = 0;
     return (dx) => {
-      const width = between(near(widths[at] + dx, step), LEAST, both - LEAST);
-      widths.with(at, width).with(at + 1, both - width).forEach((one, i) => {
-        give(all[i], { "flex-grow": Math.max(0.01, (one - LEAST) / 100).toFixed(2), "flex-shrink": "1", "flex-basis": `${LEAST}px` });
-        if (wide()) give(all[i], { "flex-basis": "100%" }, PHONE);
-      });
-      return `${Math.round((width / both) * 100)}% and ${Math.round((1 - width / both) * 100)}%`;
+      const by = Math.round(dx / grid.step);
+      const next = moveEdge(places, at, side, by);
+      if (by !== last) {
+        last = by;
+        if (!own) {
+          row = columns.giveRow(component, next[0]);
+          own = component.parent();
+          editor.select(component);
+        }
+        columns.write(row, next);
+      }
+      columns.show(row?.getEl() ?? component.getEl().parentElement);
+      return `${next[at].span} of ${STEPS}`;
     };
-  }
+  };
 
   function width(component, element) {
     const room = inner(element.parentElement);
@@ -102,14 +103,16 @@ export function setupGrips({ editor, frame, changed }) {
     const element = component?.getEl();
     if (!element?.matches || !element.isConnected) return {};
     if (element.matches(".site-logo")) return { corner: logo };
-    if (element.matches("img, iframe, video")) return { right: width };
-    // One that's above the next, as on phones, has no edge to share.
-    if (element.matches(".columns > :not(:last-child)")) return { ...(element.nextElementSibling.offsetTop === element.offsetTop && { right: column }), ...(element.matches(".card") && { bottom: boxHeight }) };
-    if (element.matches(".spacer")) return { bottom: (it, el) => height(it, el, "height", 8) };
+    // On phones everything is as wide as the screen.
+    const phone = editor.Canvas.getWindow().innerWidth <= 600;
+    const own = columns.holder(component);
+    const sides = !phone && (own || columns.canHaveRow(component)) ? { left: edge("left"), right: edge("right") } : {};
+    if (element.matches("img, iframe, video")) return { ...(sides.right ? sides : { right: width }), corner: width };
+    if (element.matches(".spacer")) return { ...sides, bottom: (it, el) => height(it, el, "height", 8) };
     if (element.matches("section, header, footer")) return { bottom: room };
-    if (element.matches(".columns > .card, .tile, .plan, .project")) return { bottom: boxHeight };
-    if (element.matches(".card")) return { bottom: boxHeight, right: width };
-    return {};
+    if (element.matches(".columns > .card, .tile, .plan, .project")) return { ...sides, bottom: boxHeight };
+    if (element.matches(".card")) return { bottom: boxHeight, ...(sides.right ? sides : { right: width }) };
+    return sides;
   }
 
   // The handles. They lie over the page, and follow what's selected.
@@ -117,7 +120,7 @@ export function setupGrips({ editor, frame, changed }) {
   const cover = document.createElement("div");
   cover.id = "grips";
   const label = Object.assign(document.createElement("output"), { hidden: true });
-  const grips = Object.fromEntries(["right", "bottom", "corner"].map((side) => [side, Object.assign(document.createElement("div"), { className: `grip ${side}`, title: "Drag to change the size" })]));
+  const grips = Object.fromEntries(["left", "right", "bottom", "corner"].map((side) => [side, Object.assign(document.createElement("div"), { className: `grip ${side}`, title: "Drag to change the size" })]));
   cover.append(...Object.values(grips), label);
   frame.append(cover);
   let holding = false;
@@ -132,14 +135,14 @@ export function setupGrips({ editor, frame, changed }) {
     const area = frame.getBoundingClientRect();
     const outer = page.getBoundingClientRect();
     const zoom = outer.width / page.offsetWidth || 1;
-    const box = element.getBoundingClientRect();
+    const box = (element.matches("section, header, footer") ? element : columns.holder(component)?.getEl() ?? element).getBoundingClientRect();
     const right = outer.left - area.left + box.right * zoom;
     const bottom = outer.top - area.top + box.bottom * zoom;
     const top = outer.top - area.top + box.top * zoom;
     const left = outer.left - area.left + box.left * zoom;
     const middle = (low, high, end) => (Math.max(low, 0) + Math.min(high, end)) / 2;
     cover.hidden = bottom < 0 || top > area.height;
-    const at = { right: [Math.min(right, area.width - 10), middle(top, bottom, area.height)], bottom: [middle(left, right, area.width), Math.min(bottom, area.height - 10)], corner: [right, bottom] };
+    const at = { left: [Math.max(left - 11, 10), middle(top, bottom, area.height)], right: [Math.min(right + 11, area.width - 10), middle(top, bottom, area.height)], bottom: [middle(left, right, area.width), Math.min(bottom, area.height - 10)], corner: [right, bottom] };
     for (const [side, grip] of Object.entries(grips)) {
       if (can) grip.hidden = !can[side];
       grip.style.transform = `translate(${at[side][0]}px, ${at[side][1]}px) translate(-50%, -50%)`;
@@ -160,7 +163,10 @@ export function setupGrips({ editor, frame, changed }) {
       const from = [event.clientX, event.clientY];
       let shown = "";
       const move = ({ clientX, clientY }) => {
-        shown = change(clientX - from[0], clientY - from[1]);
+        // The page can be shown smaller than it is.
+        const page = editor.Canvas.getFrameEl();
+        const zoom = page.getBoundingClientRect().width / page.offsetWidth || 1;
+        shown = change((clientX - from[0]) / zoom, (clientY - from[1]) / zoom);
         label.textContent = shown;
         label.hidden = false;
       };
@@ -169,6 +175,7 @@ export function setupGrips({ editor, frame, changed }) {
         grip.removeEventListener("pointermove", move);
         holding = false;
         label.hidden = true;
+        columns.hide();
         cover.classList.remove("holding");
         if (shown) changed();
       }, { once: true });

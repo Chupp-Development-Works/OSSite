@@ -1,4 +1,6 @@
 @font-face { font-family: "OSSite Sans"; src: url(/editor/sans.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+/* The same font by its own name, for showing what it looks like. */
+@font-face { font-family: "Hanken Grotesk"; src: url(/editor/sans.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
 :root {
   color-scheme: light dark;
   --bg: light-dark(#f2f4f8, #0e131b); --card: light-dark(#fff, #171e29); --well: light-dark(#f6f8fb, #0f151e);
@@ -209,8 +211,8 @@ aside #new-version:hover { background: #ffb3471f; color: #ffb347; }
 #grips { position: absolute; inset: 0; z-index: 12; overflow: hidden; pointer-events: none; }
 .grip { position: absolute; top: 0; left: 0; pointer-events: auto; touch-action: none; display: grid; place-items: center; width: 34px; height: 34px; cursor: nwse-resize; }
 .grip::before { content: ""; border-radius: 99px; background: #a85800; border: 3px solid #fff; box-shadow: 0 2px 10px #0006; width: 24px; height: 24px; }
-.grip.right { width: 30px; height: 64px; cursor: ew-resize; }
-.grip.right::before { width: 14px; height: 48px; }
+.grip:is(.left, .right) { width: 30px; height: 64px; cursor: ew-resize; }
+.grip:is(.left, .right)::before { width: 14px; height: 48px; }
 .grip.bottom { width: 84px; height: 30px; cursor: ns-resize; }
 .grip.bottom::before { width: 64px; height: 14px; }
 .grip:hover::before, .holding .grip::before { background: #ffb347; }
@@ -308,3 +310,39 @@ fieldset .back { background: var(--well); border-radius: 8px; padding: 9px 12px;
 .gjs-placeholder-int, .gjs-placeholder.horizontal .gjs-placeholder-int { background: #a85800; border-radius: 6px; box-shadow: 0 0 0 4px #ffb34799; }
 .gjs-placeholder.horizontal .gjs-placeholder-int { height: 8px !important; margin-top: -4px; }
 .gjs-block-categories { padding-bottom: 0; }
+
+/* The page, shown smaller when it doesn't fit */
+.gjs-cv-canvas__frames { transform-origin: 0 0; }
+.gjs-frame-wrapper--anim { transition: none; }
+
+/* The grid of 12 steps while something is dragged, and where it lands */
+#grid { position: absolute; inset: 0; z-index: 11; overflow: hidden; pointer-events: none; }
+#grid .lines { position: absolute; top: 0; bottom: 0; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); }
+#grid .lines i { background: #3d74e014; border: solid #3d74e059; border-width: 0 1px; }
+#grid .mark { position: absolute; border-radius: 6px; background: #ffb34780; border: 2px solid #a85800; }
+.placing .gjs-placeholder { visibility: hidden; }
+
+/* Names of the sections */
+#names { position: absolute; inset: 0; z-index: 9; overflow: hidden; pointer-events: none; }
+#names button { position: absolute; top: 0; left: 0; pointer-events: auto; min-height: 0; padding: 3px 10px; border: 0; border-radius: 0 0 8px 0; background: #fff1dc; color: #7a4000; font-size: .8125rem; font-weight: 600; white-space: nowrap; }
+#names button:hover, #names button.on { background: #a85800; color: #fff; }
+#names [hidden] { display: none; }
+#outlines[aria-pressed="true"] { background: var(--well); box-shadow: inset 0 -3px #a85800; }
+
+/* Dropdowns */
+select[data-dressed] { display: none !important; }
+.dropdown { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-width: 0; text-align: left; font-weight: 400; background: var(--well); color: var(--ink); border: 1px solid var(--field); border-radius: 8px; min-height: 2.5rem; padding: .4rem .7rem .4rem .9rem; }
+.dropdown span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dropdown svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.dropdown[aria-expanded="true"] { border-color: var(--pick); }
+.dropdown[aria-expanded="true"] svg { rotate: 180deg; }
+.dropdown-list { position: fixed; inset: auto; margin: 0; padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink); box-shadow: 0 14px 44px #0005; overflow: auto; max-width: min(28rem, calc(100vw - 16px)); font-weight: 400; font-size: 1rem; }
+.dropdown-list [role="option"] { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 9px 12px; border-radius: 8px; cursor: pointer; line-height: 1.4; }
+.dropdown-list [role="option"].at { background: var(--well); box-shadow: inset 0 0 0 1px var(--line); }
+.dropdown-list [aria-selected="true"] { font-weight: 700; color: var(--pick); }
+.dropdown-list [aria-selected="true"]::after { content: "\2713"; font-family: system-ui, sans-serif; }
+.dropdown-list p { padding: 10px 12px 4px; font-size: .875rem; font-weight: 600; color: var(--soft); }
+#dialog-menu .menu-row > .dropdown { flex: 1 1 0; width: 0; min-height: 2.75rem; }
+.gjs-field:has(> * > .dropdown) { background: none; border: 0; padding: 0; width: 100%; }
+.gjs-field:has(> * > .dropdown) .gjs-sel-arrow { display: none; }
+.gjs-field .dropdown { min-height: 2.25rem; font-size: .9375rem; padding: .3rem .6rem; }

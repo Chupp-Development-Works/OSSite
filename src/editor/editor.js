@@ -1,6 +1,9 @@
 import { blocks } from "./blocks.js";
 import { START, WHERE, complete, contrast, firstColor, fonts, recolor } from "./brand.js";
+import { setupColumns, spanOf } from "./columns.js";
+import { setupDropdowns } from "./dropdown.js";
 import { setupGrips, TEXTS } from "./grips.js";
+import { setupOutlines } from "./outlines.js";
 import { projectHtml, readProject, SHAPES } from "./projects.js";
 import { fillName, fills, pictureFill, quick } from "./quick.js";
 import { designs, looks, sections } from "./sections.js";
@@ -152,6 +155,10 @@ const editor = grapesjs.init({
   canvas: { styles: ["/custom.css"] },
   canvasCss: `
     .gjs-selected { outline-color: #a85800 !important; }
+    [data-outlines] :is(main > section, body > header, body > footer) { outline: 2px solid #a8580073; outline-offset: -2px; }
+    [data-outlines] .columns > * { outline: 2px dashed #3d74e0a6; outline-offset: 5px; }
+    [data-outlines] main :is(h1, h2, h3, h4, h5, h6, p, ul, ol, blockquote, img, iframe, a.button, a.button-plain, a.button-white, hr, .spacer, [data-ossite-code], .card:not(.columns > *), .project) { outline: 1px solid #7d8aa066; outline-offset: 2px; }
+    [data-outlines] .spacer { background: repeating-linear-gradient(135deg, #7d8aa026 0 8px, #7d8aa000 8px 16px); }
     .column:empty, .wrap:empty, .columns:empty, .tile:empty { min-height: 160px; display: grid; place-items: center; outline: 2px dashed #a85800a6; outline-offset: -4px; border-radius: 12px; background: #a858000d; }
     .column:empty::before, .wrap:empty::before, .columns:empty::before, .tile:empty::before { content: "Empty"; font: 600 16px/1.4 system-ui, sans-serif; color: #a85800; }
     .project-link::after { display: none !important; }
@@ -197,6 +204,8 @@ const editor = grapesjs.init({
 // Styles made for one element are tied to its id, and all pages share one stylesheet. GrapesJS
 // only makes sure that ids differ on the page that's open, so these are long enough not to clash.
 editor.Components.Component.getNewId = () => "i" + Array.from(crypto.getRandomValues(new Uint8Array(10)), (n) => (n % 36).toString(36)).join("");
+
+setupDropdowns();
 
 const pageNames = document.body.appendChild(element("datalist", "", { id: "page-names" }));
 
@@ -310,6 +319,11 @@ editor.Commands.add("edit-code", () => {
   openForm("#dialog-code", { code: decode(selected.getAttributes()["data-ossite-code"] ?? "") }, ({ code }) => selected.addAttributes({ "data-ossite-code": encode(code) }));
 });
 
+/** The header, the page and the footer that are on screen. */
+const parts = {};
+const columns = setupColumns({ editor, frame: $("#canvas"), parts });
+const isSectionBlock = (block) => String(block?.get("content")).startsWith("<section");
+
 const SAVED = { id: "Saved", label: "Saved", open: true, order: 3 };
 for (const [category, items] of blocks) {
   for (const [id, label, media, content] of items) {
@@ -403,6 +417,11 @@ function addBlock(block, { at: given } = {}) {
         place = place.parent();
       }
     } else place = pieces().findLast((one) => one.get("tagName") === "section") ?? parts.page;
+    // Only columns go in a row, so other things go under it.
+    if (place.getClasses().includes("columns") && place.parent()) {
+      at = place.index() + 1;
+      place = place.parent();
+    }
     // A section keeps its content in one centered box.
     const box = at === undefined && place.components().models.length === 1 && place.components().at(0);
     if (box && box.getClasses().includes("wrap")) place = box;
@@ -421,7 +440,8 @@ const hold = ({ clientX, clientY }) => (held = { x: clientX, y: clientY });
 const letGo = (event) => {
   if (!event.relatedTarget) held = null;
 };
-editor.on("block:drag:start", () => {
+editor.on("block:drag:start", (block) => {
+  if (!isSectionBlock(block)) columns.start({ span: spanOf(block) });
   held = null;
   const page = editor.Canvas.getDocument();
   // Adding the same function twice does nothing, so this can run on every drag.
@@ -430,6 +450,14 @@ editor.on("block:drag:start", () => {
 });
 editor.on("block:drag:stop", (component, block) => {
   const landed = component && [component].flat().filter(Boolean);
+  const spot = columns.stop();
+  if (spot) {
+    const [it] = landed?.length ? landed : parts.page.append(block.get("content"));
+    bringLooks(it.toHTML());
+    columns.place(it, spot);
+    if (!landed?.length && block.get("activate")) editor.runCommand("open-assets", { target: it, types: ["image"], accept: "image/*" });
+    return;
+  }
   if (landed?.length && block.get("kept")) return void editor.select(landed[0].replaceWith(freshCopy(block.get("content")))[0]);
   if (landed?.length && block.getId() === "projects") setTimeout(openProjects, 0, landed[0]);
   if (landed?.length) {
@@ -442,11 +470,25 @@ editor.on("block:drag:stop", (component, block) => {
     const { top, height } = one.getEl().getBoundingClientRect();
     return top + height / 2;
   };
-  const isSection = String(block.get("content")).startsWith("<section");
-  if (isSection) return addBlock(block, { at: list.find((one) => held.y < middle(one))?.index() ?? parts.page.components().length });
+  if (isSectionBlock(block)) return addBlock(block, { at: list.find((one) => held.y < middle(one))?.index() ?? parts.page.components().length });
   const near = list.toSorted((a, b) => Math.abs(middle(a) - held.y) - Math.abs(middle(b) - held.y))[0];
   editor.select(near ?? null);
   addBlock(block);
+});
+
+// The same for what's on the page already.
+let old = null;
+editor.on("component:drag:start", ({ target }) => {
+  const it = [target].flat()[0];
+  old = it && columns.remember(it);
+  if (it?.getEl()?.matches?.("main *:not(section, .wrap, .columns)")) columns.start({ source: it });
+});
+editor.on("component:drag:end", ({ target }) => {
+  const it = [target].flat()[0];
+  const spot = columns.stop();
+  if (spot && it) columns.place(it, spot, old);
+  else if (it?.parent()) giveSection(it);
+  old = null;
 });
 
 // Moving a section takes a button here, since dragging one as tall as the screen is hard.
@@ -489,7 +531,7 @@ editor.on("component:selected", (component) => {
 
 // Sizes, right on the page
 
-const { resizeText } = setupGrips({ editor, frame: $("#canvas"), changed: () => {
+const { resizeText } = setupGrips({ editor, frame: $("#canvas"), columns, changed: () => {
   changed();
   drawQuick();
 } });
@@ -794,6 +836,18 @@ function drawQuick() {
       input.setAttribute("aria-label", "Another color");
       own.append(input);
       row.append(own);
+    } else if (one.inside) {
+      const inner = selected.components().models.find((part) => part.getEl()?.matches?.(one.inside));
+      if (!inner) return "";
+      const rule = editor.Css.getIdRule(inner.getId());
+      const used = rule?.getStyle()["max-width"] ?? "";
+      for (const [name, style] of one.steps) {
+        add(name, plain(used) === plain(style["max-width"]), style);
+        row.lastElementChild.onclick = () => {
+          editor.Css.setIdRule(inner.getId(), { ...rule?.getStyle(), ...style }, { mediaText: "" });
+          drawQuick();
+        };
+      }
     } else {
       // Each step can set several styles, but the first is enough to tell them apart.
       for (const [name, style] of one.steps) {
@@ -829,7 +883,6 @@ editor.on("component:selected component:deselected", () => setScope());
 // The page
 
 const PARTS = { header: "Header, on every page", page: "This page", footer: "Footer, on every page" };
-const parts = {};
 let revision;
 let last;
 
@@ -1031,6 +1084,8 @@ editor.onReady(async () => {
   } catch (error) {
     return notice(error.message);
   }
+  showOutlines();
+  fit();
   editor.Canvas.getDocument().addEventListener("click", ({ target }) => {
     const empty = target.closest?.("[data-empty]");
     if (empty) return bringBack(empty === parts.header.getEl() ? "header" : "footer");
@@ -1051,10 +1106,6 @@ editor.onReady(async () => {
   note();
 });
 
-editor.on("component:selected", (component) => {
-  if (["link", "code", "embed"].includes(component.get("type"))) openTab("options");
-  else if ($("#tab-blocks").ariaSelected === "true") openTab("style");
-});
 editor.on("asset:remove", async (removed) => {
   const name = removed.get("src").replace(/^assets\//, "");
   try {
@@ -1121,6 +1172,39 @@ tabs.forEach((tab, i) => {
     next.focus();
   };
 });
+
+/**
+ * A desktop's page is wider than the room there is for it on most laptops. It's shown smaller then,
+ * so that columns are side by side here as well, the way visitors see them.
+ */
+const DESKTOP = 1144;
+function fit() {
+  const { clientWidth, clientHeight } = $("#canvas");
+  const device = editor.Devices.getSelected();
+  if (!device || !clientWidth) return;
+  const desktop = device.id === "desktop";
+  const width = desktop ? Math.max(DESKTOP, clientWidth) : parseInt(device.get("width"), 10);
+  const zoom = Math.min(1, clientWidth / width);
+  if (desktop) device.set("width", zoom < 1 ? `${width}px` : "");
+  device.set("height", zoom < 1 ? `${Math.ceil(clientHeight / zoom)}px` : "");
+  editor.Canvas.setZoom(zoom * 100);
+  editor.Canvas.setCoords(0, 0);
+  editor.refresh();
+}
+new ResizeObserver(fit).observe($("#canvas"));
+editor.on("device:select", () => setTimeout(fit));
+
+const outline = setupOutlines({ editor, frame: $("#canvas"), parts });
+/** On for everyone at first, and kept in this browser after that. */
+function showOutlines(on) {
+  try {
+    if (on === undefined) on = localStorage.getItem("outlines") !== "off";
+    else localStorage.setItem("outlines", on ? "on" : "off");
+  } catch {} // Some browsers refuse to keep anything.
+  outline(on ?? true);
+  $("#outlines").setAttribute("aria-pressed", String(on ?? true));
+}
+$("#outlines").onclick = ({ currentTarget }) => showOutlines(currentTarget.getAttribute("aria-pressed") !== "true");
 
 for (const button of document.querySelectorAll("[data-device]")) {
   button.onclick = () => {
@@ -1478,7 +1562,7 @@ function openBrand() {
       useStyle(".wrap", { "max-width": given.width });
       if (editor.Css.getRule(".foot")) useStyle(".foot", { "max-width": given.width });
       // The header lines up with what's under it.
-      const edge = `max(32px, calc(50% - ${parseInt(given.width, 10) / 2}px))`;
+      const edge = given.width === "none" ? "32px" : `max(32px, calc(50% - ${parseInt(given.width, 10) / 2}px))`;
       useStyle(".site-header", { "padding-left": edge, "padding-right": edge });
     }
     const src = logoPicker.get();

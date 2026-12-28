@@ -3,6 +3,15 @@
 Copies of OSSite read this file to see if there's a newer version. Add each version at the top, with
 the same number as in `package.json`.
 
+## 0.6.0
+
+- Put things anywhere on the page, on a grid of 12 steps that shows while you drag
+- Drag the left or right edge of anything to change where it starts and how wide it is
+- Outlines and names show where every section, column and element is
+- The desktop view shows the whole page, also on a small screen
+- Lists of fonts show what each one looks like, and all dropdowns got a new look
+- The tab on the right stays the one you chose when you select something else
+
 ## 0.5.1
 
 - Fixed: styles you gave to single things could get lost after switching pages or using **Undo**

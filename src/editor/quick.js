@@ -15,6 +15,8 @@ export const quick = [
   { label: "Text color", for: `${TEXT}, body`, colors: "color" },
   { label: "Background", for: `${BOX}, body, a, blockquote`, colors: "background-color" },
   { label: "Background style", for: `${BOX}, body`, fills: true },
+  // This is for the box in a section that its content is in.
+  { label: "Content width", for: "main > section", inside: ".wrap", steps: [["Normal", { "max-width": "" }], ["Narrow", { "max-width": "760px" }], ["Wide", { "max-width": "1400px" }], ["Whole page", { "max-width": "none" }]] },
   { label: "Room inside", for: "section", steps: Object.entries({ None: "0px", S: "clamp(24px, 4vw, 48px)", M: "clamp(40px, 7vw, 80px)", L: "clamp(64px, 9vw, 120px)", XL: "clamp(88px, 13vw, 180px)" }).map(([label, value]) => [label, both("padding-top", "padding-bottom", value)]) },
   { label: "Room inside", for: "div, a, header, footer, blockquote", steps: Object.entries({ None: "0px", S: "14px", M: "28px", L: "48px" }).map(([label, value]) => [label, { ...both("padding-top", "padding-bottom", value), ...both("padding-left", "padding-right", value) }]) },
   { label: "Room below", for: "h1, h2, h3, h4, h5, h6, p, a, ul, ol, blockquote, img, iframe, div, hr", steps: steps("margin-bottom", { None: "0px", S: "12px", M: "28px", L: "56px" }) },
