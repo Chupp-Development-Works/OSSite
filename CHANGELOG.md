@@ -3,6 +3,12 @@
 Copies of OSSite read this file to see if there's a newer version. Add each version at the top, with
 the same number as in `package.json`.
 
+## 0.15.0
+
+- Hold Shift and click to select several things, anywhere on the page. A second click takes one off again
+- The Style tab, text size, copy, duplicate and delete then work on all of them at once
+- Shift works on the labels of sections too
+
 ## 0.14.0
 
 - Copy, cut and paste work from page to page and from site to site, with the styles and images that belong to them

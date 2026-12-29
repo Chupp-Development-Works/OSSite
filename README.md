@@ -13,7 +13,7 @@ Make as many sites as you like. Each one is a plain folder of files. You can rea
 - [What it does](#what-it-does)
 - [Install](#install): [on your computer](#on-your-computer), [with Docker](#with-docker), [on a server](#on-a-server), [first steps](#first-steps)
 - [Your sites](#your-sites): [brands](#brands)
-- [Edit your site](#edit-your-site): [build a page](#build-a-page), [copy and paste](#copy-and-paste), [branding](#branding), [images](#images), [dark and light theme](#dark-and-light-theme), [pages](#pages), [menu](#menu), [header and footer](#header-and-footer), [styles](#styles), [your own code](#your-own-code)
+- [Edit your site](#edit-your-site): [build a page](#build-a-page), [select several things](#select-several-things), [copy and paste](#copy-and-paste), [branding](#branding), [images](#images), [dark and light theme](#dark-and-light-theme), [pages](#pages), [menu](#menu), [header and footer](#header-and-footer), [styles](#styles), [your own code](#your-own-code)
 - [Your site's folder](#your-sites-folder)
 - [Export it](#export-it)
 - [Publish to Cloudflare Pages](#publish-to-cloudflare-pages)
@@ -161,9 +161,15 @@ Select a section to move it up or down, copy it, or add an empty one below it.
 
 If you'd rather start from something finished, open **Ready-made** at the bottom of the **Add** tab. **Ready-made pages**, under it, fills a whole page. The words, numbers and prices in them are only examples, so replace all of them before you publish.
 
+### Select several things
+
+Hold Shift and click to select more than one thing. They can be anywhere on the page, also in different sections. Click one again to take it off. For whole sections, click their labels.
+
+The choices on the **Style** tab then change all of them, and so do the buttons for text size, **Duplicate** and **Delete**. The tab only shows choices that all of them have. Dragging moves only the one you hold.
+
 ### Copy and paste
 
-Select something and press Ctrl+C to copy it, Ctrl+X to cut it, or Ctrl+D to duplicate it. On a Mac, use Command. Ctrl+V pastes it after what's selected. The same choices are behind the right mouse button. To take several things at once, hold Shift while you select them.
+Select something and press Ctrl+C to copy it, Ctrl+X to cut it, or Ctrl+D to duplicate it. On a Mac, use Command. Ctrl+V pastes it after what's selected. The same choices are behind the right mouse button. It also works with [several things at once](#select-several-things).
 
 - **On another page or site:** what you copied comes with its own styles and images. Colors and fonts that belong to the site as a whole are those of the site you paste on. It works between the sites in one OSSite, also in different tabs.
 - **Text from elsewhere:** headings, lists, links, bold and italic come along. Fonts, sizes and colors don't, so it looks like the rest of your site.

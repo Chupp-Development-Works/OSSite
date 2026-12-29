@@ -9,8 +9,9 @@ function keepInside(toolbar, area) {
   if (!toolbar.offsetWidth) return;
   const moved = parseFloat(toolbar.style.translate) || 0;
   const left = toolbar.getBoundingClientRect().left - moved - area.left;
-  const by = Math.max(0, 4 - left);
-  if (by !== moved) toolbar.style.translate = by ? `${by}px` : "";
+  // Whole pixels, or it would never come to rest where the page is shown smaller.
+  const by = Math.max(0, Math.ceil(4 - left));
+  if (Math.abs(by - moved) > 1) toolbar.style.translate = by ? `${by}px` : "";
 }
 
 const PHONE = "(max-width: 600px)";
@@ -152,7 +153,8 @@ export function setupGrips({ editor, frame, columns, changed }) {
     const top = outer.top - area.top + box.top * zoom;
     const left = outer.left - area.left + box.left * zoom;
     const middle = (low, high, end) => (Math.max(low, 0) + Math.min(high, end)) / 2;
-    cover.hidden = bottom < 0 || top > area.height;
+    // A handle changes one thing.
+    cover.hidden = bottom < 0 || top > area.height || editor.getSelectedAll().length > 1;
     const at = { left: [Math.max(left - 11, 10), middle(top, bottom, area.height)], right: [Math.min(right + 11, area.width - 10), middle(top, bottom, area.height)], bottom: [middle(left, right, area.width), Math.min(bottom, area.height - 10)], corner: [right, bottom] };
     for (const [side, grip] of Object.entries(grips)) {
       if (can) grip.hidden = !can[side];

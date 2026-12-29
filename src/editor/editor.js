@@ -535,6 +535,9 @@ editor.Commands.add("add-beside", () => {
   openTab("blocks");
 });
 const arrow = (path) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
+/** Tools that are about one thing have a mark, so that they can hide while several are selected. */
+const FOR_ALL = ["duplicate", "tlb-delete", "text-smaller", "text-bigger"];
+const several = () => editor.getSelectedAll().length > 1;
 const TOOLS = { "tlb-move": "Drag", "tlb-clone": "Duplicate", "tlb-delete": "Delete" };
 const tool = (command, title, label) => ({ command, label, named: true, attributes: { title } });
 editor.on("component:selected", (component) => {
@@ -557,7 +560,7 @@ editor.on("component:selected", (component) => {
   if (projectsIn(component)) more.push(tool("edit-projects", "Edit the projects", arrow("M5 7h14M5 12h14M5 17h8")));
   if (columns.canHaveBeside(component)) more.push(tool("add-beside", "Put something beside it", arrow("M4 5h7v14H4zM18 8v8M14 12h8")));
   if (element.matches(TEXTS)) more.push(tool("text-smaller", "Smaller text", '<b class="less">A</b>'), tool("text-bigger", "Bigger text", "<b>A</b>"));
-  component.set("toolbar", [...more, ...own]);
+  component.set("toolbar", [...more, ...own].map((one) => (FOR_ALL.includes(one.command) ? one : { ...one, attributes: { ...one.attributes, "data-one": "" } })));
 });
 
 editor.Commands.add("edit-menu", () => $("#open-menu").click());
@@ -579,8 +582,11 @@ const { resizeText } = setupGrips({ editor, frame: $("#canvas"), columns, change
   changed();
   drawQuick();
 } });
-editor.Commands.add("text-smaller", () => resizeText(editor.getSelected(), -1));
-editor.Commands.add("text-bigger", () => resizeText(editor.getSelected(), 1));
+const resizeAll = (step) => {
+  for (const one of editor.getSelectedAll()) if (one.getEl()?.matches?.(TEXTS)) resizeText(one, step);
+};
+editor.Commands.add("text-smaller", () => resizeAll(-1));
+editor.Commands.add("text-bigger", () => resizeAll(1));
 
 // Sections to use again
 
@@ -783,6 +789,17 @@ editor.StyleManager.getParentRules = (target, { state = "" } = {}) => {
 
 /** Puts styles on what's selected, for this one or all like it, and for the screen that's shown. */
 function giveStyle(given) {
+  const all = editor.getSelectedAll();
+  for (const one of all) {
+    editor.StyleManager.select(one);
+    styleOne(given);
+  }
+  editor.StyleManager.select(all);
+  drawQuick();
+  if (given["background-color"] !== undefined || "background-image" in given) setTimeout(() => all.forEach(readable));
+}
+
+function styleOne(given) {
   let style = given;
   const fill = given["background-color"];
   if (fill !== undefined) {
@@ -796,9 +813,6 @@ function giveStyle(given) {
     }
   }
   editor.StyleManager.addStyleTargets(style);
-  editor.StyleManager.select(editor.getSelected());
-  drawQuick();
-  if (fill !== undefined || "background-image" in given) setTimeout(readable, 0, editor.getSelected());
 }
 
 /** Quieter text has a color of its own. Where that can't be read on a new background, it follows the text around it. */
@@ -825,7 +839,7 @@ function readable(component) {
 }
 const plain = (value) => String(value ?? "").replace(/\s+/g, "").toLowerCase();
 
-/** The simple choices that make sense for what's selected. The one in use is marked. */
+/** The simple choices that make sense for everything that's selected. The one in use is marked. */
 function drawQuick() {
   const selected = editor.getSelected();
   const it = selected?.getEl();
@@ -837,7 +851,8 @@ function drawQuick() {
   const now = (name) => from.find((style) => style[name] !== undefined && style[name] !== "")?.[name];
   const shown = now;
   const theme = colors();
-  box.replaceChildren(...quick.filter((one) => it.matches(one.for)).map((one) => {
+  const all = editor.getSelectedAll();
+  box.replaceChildren(...quick.filter((one) => all.every((each) => each.getEl()?.matches?.(one.for))).map((one) => {
     const choice = element("div", "", { className: "choice" });
     const label = element("span", one.label, { className: "label", id: `quick-${one.label.replace(/\W+/g, "-")}` });
     const row = element("div", "", { className: one.colors ? "swatches" : "group" });
@@ -881,7 +896,7 @@ function drawQuick() {
       own.append(input);
       row.append(own);
     } else if (one.lock) {
-      if (selected !== parts.header) return "";
+      if (selected !== parts.header || several()) return "";
       for (const [name, on] of [["Scrolls away", false], ["Locked at the top", true]]) {
         add(name, isLocked() === on, {});
         row.lastElementChild.onclick = () => {
@@ -890,14 +905,15 @@ function drawQuick() {
         };
       }
     } else if (one.inside) {
-      const inner = selected.components().models.find((part) => part.getEl()?.matches?.(one.inside));
-      if (!inner) return "";
+      const inners = all.map((each) => each.components().models.find((part) => part.getEl()?.matches?.(one.inside)));
+      const inner = inners.at(-1);
+      if (!inners.every(Boolean)) return "";
       const rule = editor.Css.getIdRule(inner.getId());
       const used = rule?.getStyle()["max-width"] ?? "";
       for (const [name, style] of one.steps) {
         add(name, plain(used) === plain(style["max-width"]), style);
         row.lastElementChild.onclick = () => {
-          editor.Css.setIdRule(inner.getId(), { ...rule?.getStyle(), ...style }, { mediaText: "" });
+          for (const each of inners) editor.Css.setIdRule(each.getId(), { ...editor.Css.getIdRule(each.getId())?.getStyle(), ...style }, { mediaText: "" });
           drawQuick();
         };
       }
@@ -923,15 +939,42 @@ function setScope(next = scope) {
   editor.SelectorManager.setComponentFirst(scope === "one" && !whole);
   $("#scope").hidden = !selected || whole;
   $("#selectors").hidden = !selected || whole || scope === "one";
-  $("#style-hint").textContent = !selected ? "Select something on the page to change its look." : whole ? "This changes the whole site. Branding has its colors and fonts." : scope === "one" ? "Changes only the one you selected." : "Changes everything on your site with the names below.";
+  $("#style-hint").textContent = !selected ? "Select something on the page to change its look." : whole ? "This changes the whole site. Branding has its colors and fonts." : several() ? (scope === "one" ? `Changes the ${editor.getSelectedAll().length} things you selected.` : "Changes everything like the things you selected, on your whole site.") : scope === "one" ? "Changes only the one you selected." : "Changes everything on your site with the names below.";
   for (const button of document.querySelectorAll("[data-scope]")) button.setAttribute("aria-pressed", String(button.dataset.scope === scope));
-  if (selected) editor.StyleManager.select(selected);
+  if (selected) editor.StyleManager.select(editor.getSelectedAll());
+  $("#canvas").classList.toggle("several", several());
   $("#exact").hidden = !selected;
   drawQuick();
 }
 editor.on("device:select", () => setTimeout(drawQuick));
 for (const button of document.querySelectorAll("[data-scope]")) button.onclick = () => setScope(button.dataset.scope);
 editor.on("component:selected component:deselected", () => setScope());
+
+/**
+ * Shift and a click adds something to what's selected, or takes it off again. GrapesJS only takes
+ * what's between two things in the same box then, and nothing when they're in different ones.
+ */
+function selectMore(event) {
+  if (event.button || !(event.shiftKey || event.ctrlKey || event.metaKey) || event.target.closest?.("[contenteditable=true]")) return;
+  let el = event.target;
+  while (el && !el.__gjsv) el = el.parentElement;
+  let it = el?.__gjsv.model;
+  while (it && !it.get("selectable")) it = it.parent();
+  event.preventDefault();
+  // Without this, the browser marks all the words in between.
+  if (event.type === "mousedown") return;
+  event.stopImmediatePropagation();
+  toggle(it);
+}
+
+function toggle(it) {
+  const wrapper = editor.getWrapper();
+  if (!it || it === wrapper || Object.values(parts).includes(it)) return;
+  // One thing inside another can't both be selected. The last click counts.
+  const around = [wrapper, ...it.parents()];
+  for (const one of editor.getSelectedAll()) if (around.includes(one)) editor.selectRemove(one);
+  editor.selectToggle(it);
+}
 
 // The page
 
@@ -1142,6 +1185,12 @@ editor.onReady(async () => {
   }
   showOutlines();
   fit();
+  for (const kind of ["mousedown", "click"]) editor.Canvas.getDocument().addEventListener(kind, selectMore, true);
+  // A drag puts one thing in one place, so it's only about the one that's held.
+  editor.Canvas.getDocument().addEventListener("dragstart", ({ target }) => {
+    const it = target.__gjsv?.model;
+    if (it && several()) editor.select(it);
+  }, true);
   setupClipboard({ editor, parts, columns, base, api, rules, isKnown: (name) => chunks.has(name), bringLooks, freshCopy, addBlock, giveSection, partOfPage, upload, roomBetweenButtons, note, status, notice });
   editor.Canvas.getDocument().addEventListener("click", ({ target }) => {
     const empty = target.closest?.("[data-empty]");
@@ -1266,7 +1315,7 @@ function fit() {
 new ResizeObserver(fit).observe($("#canvas"));
 editor.on("device:select", () => setTimeout(fit));
 
-const outline = setupOutlines({ editor, frame: $("#canvas"), parts });
+const outline = setupOutlines({ editor, frame: $("#canvas"), parts, toggle });
 /** On for everyone at first, and kept in this browser after that. */
 function showOutlines(on) {
   try {
@@ -2036,7 +2085,7 @@ $("#edit-html").onclick = async () => {
 };
 const htmlOf = () => {
   const selected = editor.getSelected();
-  $("#edit-html-of").textContent = `Of: ${(!selected || selected === editor.getWrapper() ? parts.page : selected)?.getName() ?? ""}`;
+  $("#edit-html-of").textContent = `Of: ${(!selected || selected === editor.getWrapper() ? parts.page : selected)?.getName() ?? ""}${several() ? ", the last one you selected" : ""}`;
 };
 editor.on("component:selected component:deselected", htmlOf);
 

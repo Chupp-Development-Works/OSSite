@@ -364,6 +364,7 @@ select[data-dressed] { display: none !important; }
 @media (max-width: 1180px) { .bar { flex-wrap: wrap; } }
 
 .gjs-toolbar-items { display: flex; align-items: center; }
+#canvas.several .gjs-toolbar-item[data-one] { display: none; }
 .gjs-toolbar-item { display: grid; place-items: center; min-height: 38px; }
 
 /* Choosing an image */

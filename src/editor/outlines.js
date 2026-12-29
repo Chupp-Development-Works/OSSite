@@ -1,5 +1,5 @@
 /** Names over the header, each section and the footer, so you can see where one ends and the next starts. */
-export function setupOutlines({ editor, frame, parts }) {
+export function setupOutlines({ editor, frame, parts, toggle }) {
   const cover = Object.assign(document.createElement("div"), { id: "names", hidden: true });
   frame.append(cover);
   const labels = new Map();
@@ -27,7 +27,7 @@ export function setupOutlines({ editor, frame, parts }) {
     for (const part of all) {
       let label = labels.get(part);
       if (!label) {
-        label = Object.assign(document.createElement("button"), { type: "button", onclick: () => editor.select(part) });
+        label = Object.assign(document.createElement("button"), { type: "button", onclick: (event) => (event.shiftKey || event.ctrlKey || event.metaKey ? toggle(part) : editor.select(part)) });
         labels.set(part, label);
         cover.append(label);
       }
@@ -41,7 +41,7 @@ export function setupOutlines({ editor, frame, parts }) {
       // The header is low, and starts with the name or logo. So its label goes in the middle.
       const middle = part === parts.header ? (box.width * zoom - label.offsetWidth) / 2 : 0;
       label.style.transform = `translate(${outer.left - area.left + box.left * zoom + middle}px, ${Math.min(Math.max(top, 0), bottom - 26)}px)`;
-      label.classList.toggle("on", editor.getSelected() === part);
+      label.classList.toggle("on", editor.getSelectedAll().includes(part));
     }
   }
   requestAnimationFrame(draw);
