@@ -1,6 +1,6 @@
 /** The first page: every site on this machine, and the brands they can share. */
 import { setupAccount } from "./account.js";
-import { $, api, ask, element, leave, notice, openForm } from "./common.js";
+import { $, api, ask, button, closeMenus, element, leave, menuOf, notice, openForm } from "./common.js";
 import { setupDropdowns } from "./dropdown.js";
 
 let home = { sites: [], deleted: [], brands: [] };
@@ -26,7 +26,7 @@ function where() {
 
 /** Does something, and shows what came of it. */
 const run = (task) => async () => {
-  for (const menu of document.querySelectorAll(".more-menu[open]")) menu.open = false;
+  closeMenus();
   try {
     const answer = await task();
     if (answer?.sites) home = answer;
@@ -36,19 +36,6 @@ const run = (task) => async () => {
     notice(error.message);
   }
 };
-
-const button = (text, onclick, className = "") => element("button", text, { type: "button", onclick, className });
-
-function menuOf(name, items) {
-  const menu = element("details", "", { className: "more-menu" });
-  const summary = element("summary");
-  summary.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.500 10h.01M10 10h.01M15.500 10h.01"/></svg>';
-  summary.setAttribute("aria-label", `More for ${name}`);
-  const box = element("div");
-  box.append(...items);
-  menu.append(summary, box);
-  return menu;
-}
 
 function settings(site) {
   openForm("#dialog-site", { name: site.name, group: site.group }, (given) => api("PATCH", `sites/${site.id}`, given), (answer) => {
@@ -165,13 +152,6 @@ $("#new-site").onclick = newSite;
 $("#nothing button").onclick = newSite;
 
 addEventListener("hashchange", draw);
-document.addEventListener("pointerdown", ({ target }) => {
-  for (const menu of document.querySelectorAll(".more-menu[open]")) if (!menu.contains(target)) menu.open = false;
-});
-document.addEventListener("keydown", ({ key }) => {
-  if (key === "Escape") for (const menu of document.querySelectorAll(".more-menu[open]")) menu.open = false;
-});
-
 const load = run(() => api("GET", "home"));
 // Another tab may have changed a site in the meantime.
 addEventListener("focus", () => {

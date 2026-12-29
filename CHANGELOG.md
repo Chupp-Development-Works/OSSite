@@ -3,6 +3,13 @@
 Copies of OSSite read this file to see if there's a newer version. Add each version at the top, with
 the same number as in `package.json`.
 
+## 0.13.0
+
+- **Images**, in the sidebar, shows every image on a site, how large it is and where it's used
+- Replace or rename an image there, and everything that uses it follows along
+- Find the images that nothing uses, and delete them in one go
+- An image in a saved section can't be deleted by mistake any more
+
 ## 0.12.0
 
 - Invite people: add their email address under **People**, and send them the link. They sign in with Google, Discord or a password of their own

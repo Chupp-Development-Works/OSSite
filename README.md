@@ -13,7 +13,7 @@ Make as many sites as you like. Each one is a plain folder of files. You can rea
 - [What it does](#what-it-does)
 - [Install](#install): [on your computer](#on-your-computer), [with Docker](#with-docker), [on a server](#on-a-server), [first steps](#first-steps)
 - [Your sites](#your-sites): [brands](#brands)
-- [Edit your site](#edit-your-site): [build a page](#build-a-page), [branding](#branding), [dark and light theme](#dark-and-light-theme), [pages](#pages), [menu](#menu), [header and footer](#header-and-footer), [styles](#styles), [images](#images), [your own code](#your-own-code)
+- [Edit your site](#edit-your-site): [build a page](#build-a-page), [branding](#branding), [images](#images), [dark and light theme](#dark-and-light-theme), [pages](#pages), [menu](#menu), [header and footer](#header-and-footer), [styles](#styles), [images](#images), [your own code](#your-own-code)
 - [Your site's folder](#your-sites-folder)
 - [Export it](#export-it)
 - [Publish to Cloudflare Pages](#publish-to-cloudflare-pages)
@@ -182,6 +182,17 @@ Select a section and **Save to use again** in its toolbar. It's then on the **Ad
 **Branding** has your site's name, logo, favicon, colors, fonts and sizes. The favicon is the small icon in the browser tab. The colors apply to every page. Pick a set, or choose your own five, and the rest are mixed from them.
 
 The font Hanken Grotesk is copied to your site's folder when you choose it, with its license. The other fonts are ones that visitors already have, so nothing is loaded from another website.
+
+### Images
+
+**Images**, in the sidebar, has every image you've added to this site, with its size and the places that use it. Select a page's name to go there. Add images with the button, or drop them on the window. The dots under an image have the rest:
+
+- **Replace** puts another image in its place, everywhere it's used.
+- **Rename** changes its file name, and everything that uses it follows along.
+- **Download** gives you the file.
+- **Delete** only works for an image that isn't used. **Not used** lists those, and can delete all of them at once.
+
+Replacing and deleting can't be undone. Large photos are made smaller when you add them.
 
 ### Dark and light theme
 

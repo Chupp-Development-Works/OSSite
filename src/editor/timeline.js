@@ -50,6 +50,13 @@ export class Timeline {
     for (const entry of this.entries) if (entry.slug === from) entry.slug = to;
   }
 
+  /** A file has another name now, so going back has to bring back that one. */
+  swapped(from, to) {
+    const address = new RegExp(`(?<![\\w-])assets/${from.replaceAll(".", "\\.")}(?![\\w-])`, "g");
+    const fix = (text) => text.replace(address, `assets/${to}`);
+    this.each((state) => ({ ...state, header: fix(state.header), page: fix(state.page), footer: fix(state.footer), css: fix(state.css) }));
+  }
+
   deleted(slug) {
     this.at -= this.entries.slice(0, this.at).filter((entry) => entry.slug === slug).length;
     this.entries = this.entries.filter((entry) => entry.slug !== slug);

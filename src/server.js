@@ -192,6 +192,12 @@ export function createApp({ sites, hosts = [], password = "", data = "", endpoin
       case "DELETE pages/:name": return site.deletePage(name), {};
       case "GET links/:name": return { pages: site.linkedFrom(name) };
       case "POST assets/:name": return { name: site.addAsset(name, await readBody(request, MAX_ASSET)) };
+      case "GET assets": return { files: site.assetList() };
+      case "PATCH assets/:name": {
+        const { name: next, to } = await readJson(request);
+        if (typeof to === "string") return site.replaceAsset(name, to), { name: to };
+        return { name: site.renameAsset(name, next) };
+      }
       case "DELETE assets/:name": return site.deleteAsset(name), {};
       case "POST saved": return { saved: site.keep(await readJson(request)) };
       case "DELETE saved/:name": return { saved: site.forget(name) };

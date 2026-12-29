@@ -2,7 +2,7 @@ import { setupAccount } from "./account.js";
 import { blocks } from "./blocks.js";
 import { START, WHERE, complete, contrast, firstColor, fonts, recolor } from "./brand.js";
 import { setupColumns, spanOf, STEPS } from "./columns.js";
-import { $, api as shared, ApiError, ask, element, leave, leaving, list, notice, openForm } from "./common.js";
+import { $, api as shared, ApiError, ask, button, closeMenus, element, leave, leaving, list, menuOf, notice, openForm } from "./common.js";
 import { setupDropdowns } from "./dropdown.js";
 import { setupGrips, TEXTS } from "./grips.js";
 import { setupOutlines } from "./outlines.js";
@@ -1362,6 +1362,154 @@ $("#delete-page").onclick = async () => {
     notice(error.message);
   }
 };
+
+// The images of this site
+
+const chooseFiles = (accept, multiple) => new Promise((done) => {
+  const input = element("input", "", { type: "file", accept, multiple, onchange: () => done([...input.files]), oncancel: () => done([]) });
+  input.click();
+});
+const sizeOf = (bytes) => (bytes < 1000 ? `${bytes} bytes` : bytes < 999_500 ? `${Math.round(bytes / 1000)} KB` : `${(bytes / 1_000_000).toFixed(1)} MB`);
+
+/** The window for choosing a picture has a list of its own. */
+function listPictures(files) {
+  site.assets = files.map((file) => file.name);
+  const all = editor.AssetManager.getAll();
+  // Not remove(), which means that someone wants the file deleted.
+  all.reset(site.assets.filter(isImage).map(asset));
+  editor.AssetManager.getAllVisible().reset(all.models);
+}
+
+async function openImages() {
+  const dialog = $("#dialog-images");
+  const error = dialog.querySelector(".error");
+  const grid = $("#images");
+  let files = [];
+  let view = "all";
+  const unused = () => files.filter((file) => !file.used.length);
+
+  /** Does something, and shows what the site has after that, also when only part of it worked. */
+  const run = (task) => async () => {
+    closeMenus();
+    error.textContent = "";
+    try {
+      await task();
+    } catch (problem) {
+      error.textContent = problem.message;
+    }
+    await read().catch((problem) => (error.textContent = problem.message));
+  };
+  const read = async () => {
+    ({ files } = await api("GET", "assets"));
+    files.sort((a, b) => b.added - a.added);
+    listPictures(files);
+    draw();
+  };
+  const swap = async (from, change) => {
+    await save();
+    const { name } = await api("PATCH", `assets/${from}`, change);
+    if (name !== from) await pagesChanged(slug, () => timeline.swapped(from, name));
+  };
+  const send = async (chosen) => {
+    const problems = [];
+    const names = [];
+    for (const file of chosen) {
+      try {
+        names.push((await api("POST", `assets/${encodeURIComponent(file.name)}`, new Blob([await shrink(file)]))).name);
+      } catch (problem) {
+        problems.push(problem.code === "too_large" ? `${file.name} is larger than 25 MB.` : problem.message);
+      }
+    }
+    if (problems.length) throw new Error(problems.join(" "));
+    return names;
+  };
+  const replace = async (file) => {
+    const [next] = await chooseFiles("image/*");
+    if (!next) return;
+    const where = file.used.length ? `It takes the place of ${file.name} everywhere: ${file.used.map((one) => one.title).join(", ")}.` : `It takes the place of ${file.name}.`;
+    if (!(await ask({ title: `Use ${next.name} instead?`, message: [where, "The old image is deleted. This can't be undone."], yes: "Replace", cancel: true, danger: true }))) return;
+    const [name] = await send([next]);
+    if (name === file.name) throw new Error("That's the same image.");
+    await swap(file.name, { to: name });
+  };
+  const remove = async (which) => {
+    const title = which.length === 1 ? `Delete ${which[0].name}?` : `Delete ${which.length} files?`;
+    if (!(await ask({ title, message: [`${which.length === 1 ? "It isn't" : "They aren't"} used on this site. This can't be undone.`], yes: "Delete", cancel: true, danger: true }))) return;
+    // What's on the page now may use one of them already.
+    await save();
+    for (const file of which) await api("DELETE", `assets/${file.name}`);
+  };
+
+  const cardOf = (file) => {
+    const address = `${base}assets/${file.name}`;
+    const card = element("li");
+    const shown = element("div", "", { className: "shown" });
+    const facts = element("small", sizeOf(file.size));
+    const about = element("div", "", { className: "about" });
+    if (isImage(file.name)) {
+      shown.append(element("img", "", { src: address, alt: "", loading: "lazy", onload: ({ target }) => (facts.textContent = `${target.naturalWidth} \u00d7 ${target.naturalHeight}, ${sizeOf(file.size)}`) }));
+    } else {
+      shown.append(element("span", file.name.split(".").at(-1).toUpperCase()));
+    }
+    const places = element("small", file.used.length ? "" : "Not used", { className: "places" });
+    places.append(...file.used.map((one) => (one.slug ? element("button", one.title, { type: "button", title: `Go to ${one.title}`, onclick: () => {
+      dialog.close();
+      if (one.slug !== slug) openPage(one.slug).catch(() => {}); // save() has shown why.
+    } }) : element("span", one.title))));
+    about.append(element("strong", file.name), facts, places);
+    card.append(shown, about, menuOf(file.name, [
+      ...(isImage(file.name) ? [button("Replace", run(() => replace(file)))] : []),
+      button("Rename", () => {
+        closeMenus();
+        const dot = file.name.lastIndexOf(".");
+        openForm("#dialog-rename-image", { name: file.name.slice(0, dot) }, (given) => swap(file.name, { name: given.name }), run(async () => {}));
+      }),
+      button("Download", () => {
+        closeMenus();
+        element("a", "", { href: address, download: file.name }).click();
+      }),
+      button("Delete", run(() => (file.used.length ? Promise.reject(new Error(`${file.name} is still used here: ${file.used.map((one) => one.title).join(", ")}. Take it out there first, or replace it.`)) : remove([file]))), "danger"),
+    ]));
+    return card;
+  };
+  const draw = () => {
+    const free = unused();
+    if (view === "unused" && !free.length) view = "all";
+    const [all, not] = dialog.querySelectorAll("[data-view]");
+    all.textContent = `All ${files.length}`;
+    not.textContent = `Not used ${free.length}`;
+    not.disabled = !free.length;
+    for (const one of [all, not]) one.setAttribute("aria-pressed", String(one.dataset.view === view));
+    $("#delete-unused").hidden = view !== "unused";
+    grid.replaceChildren(...(view === "unused" ? free : files).map(cardOf));
+    $("#no-images").textContent = files.length ? "" : "No images yet. Add some, or drop them here.";
+  };
+
+  for (const one of dialog.querySelectorAll("[data-view]")) one.onclick = () => {
+    view = one.dataset.view;
+    draw();
+  };
+  $("#add-images").onclick = run(async () => send(await chooseFiles("image/*", true)));
+  $("#delete-unused").onclick = run(() => remove(unused()));
+  dialog.ondragover = (event) => {
+    if (!event.dataTransfer.types.includes("Files")) return;
+    event.preventDefault();
+    grid.classList.add("over");
+  };
+  dialog.ondragleave = (event) => {
+    if (!dialog.contains(event.relatedTarget)) grid.classList.remove("over");
+  };
+  dialog.ondrop = (event) => {
+    event.preventDefault();
+    grid.classList.remove("over");
+    const dropped = [...event.dataTransfer.files];
+    run(() => send(dropped))();
+  };
+  error.textContent = "";
+  await read();
+  dialog.showModal();
+}
+$("#open-images").onclick = withSaved(openImages);
 
 async function openSettings() {
   const { language, css, head, smooth } = await api("GET", "settings");

@@ -109,3 +109,29 @@ export const list = (items) => {
   ul.append(...items.map((item) => element("li", item)));
   return ul;
 };
+
+// The three dots, with a small menu behind them
+
+export const button = (text, onclick, className = "") => element("button", text, { type: "button", onclick, className });
+
+export function menuOf(name, items) {
+  const menu = element("details", "", { className: "more-menu" });
+  const summary = element("summary");
+  summary.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.500 10h.01M10 10h.01M15.500 10h.01"/></svg>';
+  summary.setAttribute("aria-label", `More for ${name}`);
+  const box = element("div");
+  box.append(...items);
+  menu.append(summary, box);
+  return menu;
+}
+
+export function closeMenus(except) {
+  for (const menu of document.querySelectorAll(".more-menu[open]")) if (!menu.contains(except ?? null)) menu.open = false;
+}
+document.addEventListener("pointerdown", ({ target }) => closeMenus(target));
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || !document.querySelector(".more-menu[open]")) return;
+  // Or a window that the menu is in would close too.
+  event.preventDefault();
+  closeMenus();
+}, true);

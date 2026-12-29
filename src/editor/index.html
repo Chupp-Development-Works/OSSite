@@ -22,6 +22,7 @@
     <h2>Site</h2>
     <button type="button" id="open-menu"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h9"/></svg>Menu</button>
     <button type="button" id="open-brand"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.500a7.500 7.500 0 1 0 0 15c1.400 0 1.800-.9 1.400-1.900-.5-1.300.2-2.600 1.700-2.600h1.900a2.500 2.500 0 0 0 2.500-2.500c0-4.500-3.400-8-7.500-8zM6.500 10h.01M8.500 6.500h.01M12.500 6.500h.01"/></svg>Branding</button>
+    <button type="button" id="open-images"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4h14v12H3zM3 13.500l4-4 3.500 3.500 2.500-2.500 4 4M12.500 7.500h.01"/></svg>Images</button>
     <button type="button" id="open-settings"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h7M14 6h3M12 4v4M3 14h3M10 14h7M8 12v4"/></svg>Site settings</button>
     <button type="button" id="open-export"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9M6.500 8.500 10 12l3.500-3.500M4 16h12"/></svg>Export files</button>
   </section>
@@ -181,6 +182,21 @@
   <p class="advice" role="status"></p>
   <p class="error" role="alert"></p>
   <div class="buttons"><button type="button" data-close>Cancel</button><button class="primary">Save</button></div>
+</form></dialog>
+
+<dialog id="dialog-images" class="widest"><form method="dialog">
+  <h2>Images</h2>
+  <div class="images-bar"><div class="views"><button type="button" data-view="all"></button><button type="button" data-view="unused"></button></div><button type="button" class="danger" id="delete-unused">Delete all of these</button><button type="button" class="primary" id="add-images">Add images</button></div>
+  <p class="error" role="alert"></p>
+  <div><ul id="images"></ul><p id="no-images"></p></div>
+  <div class="buttons"><button>Close</button></div>
+</form></dialog>
+
+<dialog id="dialog-rename-image"><form method="dialog">
+  <h2>Rename image</h2>
+  <label>Name<input name="name" required maxlength="100" autocomplete="off" spellcheck="false"><small>Small letters, numbers and dashes. Everything that uses it follows along.</small></label>
+  <p class="error" role="alert"></p>
+  <div class="buttons"><button type="button" data-close>Cancel</button><button class="primary">Rename</button></div>
 </form></dialog>
 
 <dialog id="dialog-keep-brand"><form method="dialog">

@@ -39,3 +39,10 @@ test("only the newest changes are kept", () => {
   assert.equal(timeline.next("undo"), null);
   assert.equal(timeline.go("redo").state.page, 7);
 });
+
+test("undo keeps up with an image that has another name now", () => {
+  const timeline = new Timeline();
+  timeline.add("index", state("assets/a.png assets/a.png-x big-assets/a.png"), state("b"));
+  timeline.swapped("a.png", "b.webp");
+  assert.equal(timeline.go("undo").state.page, "assets/b.webp assets/a.png-x big-assets/a.png");
+});

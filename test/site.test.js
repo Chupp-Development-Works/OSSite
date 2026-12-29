@@ -380,3 +380,42 @@ test("a dark site gets a light theme, and only when it's switched on", (t) => {
   assert.match(files.get("about.html")().toString(), /data-theme="light"[\s\S]*<script src="theme.js"><\/script>/);
   assert.ok(files.has("theme.js"));
 });
+
+// Managing images
+
+/** A site that uses photo.png in every place there is, and photo-2.png nowhere. */
+function withImages(t) {
+  const made = newSite(t);
+  const { site } = made;
+  for (const name of ["photo.png", "photo.png", "back.jpg"]) site.addAsset(name, Buffer.from(name + Math.random()));
+  const { revision, page, header, footer, css } = site.open("index");
+  site.save("index", { revision, page: page.replace("</main>", '<section id="ab1"><img src="assets/photo.png"></section></main>'), header: header.replace("</header>", '<img src="assets/photo.png"></header>'), footer, css: `${css}#ab1{background-image:url("assets/back.jpg")}` });
+  site.keep({ name: "Team", html: '<p><img src="assets/photo.png"></p>' });
+  site.saveSettings({ icon: "photo.png", css: ".x{background:url(assets/photo.png)}" });
+  return made;
+}
+
+test("the list of images says where each one is used", (t) => {
+  const { site } = withImages(t);
+  const used = Object.fromEntries(site.assetList().map((file) => [file.name, file.used.map((one) => one.title)]));
+  assert.deepEqual(used, { "back.jpg": ["Home"], "photo-2.png": [], "photo.png": ["Home", "Header", "Site settings", "Favicon", "Saved: Team"] });
+  assert.throws(() => site.deleteAsset("back.jpg"), /Home/);
+  site.deleteAsset("photo-2.png");
+});
+
+test("everything follows an image that's renamed or replaced", (t) => {
+  const { site, read, folder } = withImages(t);
+  const places = [["pages", "index.html"], ["blocks", "header.html"], ["custom.css"], ["saved", "team.html"], ["site.json"]];
+  assert.equal(site.renameAsset("photo.png", "Our Te\u0301am.PNG"), "our-team.png");
+  for (const place of places) assert.match(read(...place), /our-team\.png/, place.join("/"));
+  for (const place of places) assert.doesNotMatch(read(...place), /photo\.png/, place.join("/"));
+  assert.throws(() => site.renameAsset("our-team.png", "photo-2"), refused("taken"));
+  assert.throws(() => site.renameAsset("our-team.png", " "), /name/);
+  assert.throws(() => site.renameAsset("../site.json", "x"), refused("missing_file"));
+  const next = site.addAsset("new.webp", Buffer.from("new"));
+  site.replaceAsset("our-team.png", next);
+  for (const place of places) assert.match(read(...place), /new\.webp/, place.join("/"));
+  site.replaceAsset("new.webp", "new.webp");
+  assert.throws(() => site.replaceAsset("back.jpg", "not-there.png"), refused("missing_file"));
+  assert.deepEqual(readdirSync(join(folder, "assets")), ["back.jpg", "new.webp", "photo-2.png"]);
+});

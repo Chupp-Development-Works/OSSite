@@ -26,6 +26,12 @@ const ASSET = /^[a-z0-9][a-z0-9_-]{0,80}\.([a-z0-9]{2,5})$/;
 const RESERVED = /^(?:con|prn|aux|nul|com\d|lpt\d)$/;
 const PROJECT = /^[a-z0-9](?:[a-z0-9-]{0,56}[a-z0-9])?$/;
 
+const assetStem = (text) => {
+  const base = text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^[-_]+|[-_]+$/g, "").slice(0, 60) || "file";
+  return RESERVED.test(base) ? `${base}-file` : base;
+};
+/** Finds where a file is used. Another file's name can begin with the same letters. */
+const addressOf = (name, flags = "") => new RegExp(`(?<![\\w-])assets/${name.replaceAll(".", "\\.")}(?![\\w-])`, flags);
 export const isAssetName = (name) => typeof name === "string" && Boolean(ASSET_TYPES[ASSET.exec(name)?.[1]]);
 export const isSlug = (slug) => typeof slug === "string" && SLUG.test(slug) && !RESERVED.test(slug);
 
@@ -317,8 +323,7 @@ export class Site {
     const extension = original.slice(dot + 1).toLowerCase();
     if (dot < 1 || !ASSET_TYPES[extension]) throw new SiteError(`${original} can't be added. These work: ${Object.keys(ASSET_TYPES).join(", ")}.`);
     if (!bytes.length) throw new SiteError(`${original} is empty.`);
-    const base = original.slice(0, dot).normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^[-_]+|[-_]+$/g, "").slice(0, 60) || "file";
-    const stem = RESERVED.test(base) ? `${base}-file` : base;
+    const stem = assetStem(original.slice(0, dot));
     let name = `${stem}.${extension}`;
     for (let i = 2; existsSync(this.path("assets", name)); i++) {
       if (readFileSync(this.assetPath(name)).equals(bytes)) return name;
@@ -333,13 +338,78 @@ export class Site {
     for (const [name, from] of Object.entries(FONT)) this.write(["assets", name], readFileSync(new URL(from, import.meta.url)));
   }
 
+  /** Every file of the site that can have the address of another file in it. */
+  assetFiles(info = this.info()) {
+    const saved = existsSync(this.path("saved")) ? readdirSync(this.path("saved")).filter((name) => /^[a-z0-9-]+\.html$/.test(name)) : [];
+    return [...info.pages.map((page) => ["pages", `${page.slug}.html`]), ["blocks", "header.html"], ["blocks", "footer.html"], ["styles.css"], ["custom.css"], ["head.html"], ...saved.map((name) => ["saved", name])];
+  }
+
+  /** The files someone added, each with the places that use it. */
+  assetList() {
+    const info = this.info();
+    const texts = new Map(this.assetFiles(info).map((file) => [file.join("/"), this.readOptional(...file)]));
+    const saved = new Map(this.saved().map(({ id, name }) => [`saved/${id}.html`, name]));
+    const pages = info.pages.map(({ slug, title }) => ({ slug, title, html: texts.get(`pages/${slug}.html`) }));
+    const parts = [{ title: "Header", html: texts.get("blocks/header.html") }, { title: "Footer", html: texts.get("blocks/footer.html") }];
+    const place = ({ slug, title }) => (slug ? { slug, title } : { title });
+    return this.assets().filter((name) => !Object.hasOwn(FONT, name)).map((name) => {
+      const address = addressOf(name);
+      const used = [...pages, ...parts].filter(({ html }) => address.test(html)).map(place);
+      // Backgrounds are in the styles of the whole site. The id in the rule says where it is.
+      for (const [, selector, body] of texts.get("styles.css").matchAll(/([^{}]*)\{([^{}]*)\}/g)) {
+        if (!address.test(body)) continue;
+        const ids = [...selector.matchAll(/#([\w-]+)/g)].map(([, id]) => `id="${id}"`);
+        const there = [...pages, ...parts].filter(({ html }) => ids.some((id) => html.includes(id)));
+        used.push(...(there.length ? there.map(place) : [{ title: "Styles" }]));
+      }
+      if (address.test(texts.get("custom.css")) || address.test(texts.get("head.html"))) used.push({ title: "Site settings" });
+      if (info.icon === name) used.push({ title: "Favicon" });
+      for (const [file, title] of saved) if (address.test(texts.get(file))) used.push({ title: `Saved: ${title}` });
+      const { size, mtimeMs } = statSync(this.assetPath(name));
+      return { name, size, added: mtimeMs, used: used.filter((one, at) => used.findIndex((other) => other.slug === one.slug && other.title === one.title) === at) };
+    });
+  }
+
   deleteAsset(name) {
     const path = this.assetPath(name);
+    const used = this.assetList().find((one) => one.name === name)?.used ?? [];
+    if (used.length) throw new SiteError(`${name} is still used here: ${used.map((one) => one.title).join(", ")}. Take it out there first, or replace it.`, 409, "in_use");
+    rmSync(path);
+  }
+
+  /** Makes everything that uses one file use another one. */
+  pointAt(from, to) {
     const info = this.info();
-    const used = [...info.pages.map((page) => ["pages", `${page.slug}.html`]), ["blocks", "header.html"], ["blocks", "footer.html"], ["styles.css"], ["custom.css"], ["head.html"]]
-      .filter((file) => this.readOptional(...file).includes(`assets/${name}`)).map((file) => file.join("/"));
-    if (info.icon === name) used.push("the tab icon");
-    if (used.length) throw new SiteError(`${name} is still used in ${used.join(", ")}. Take it out there first.`, 409, "in_use");
+    for (const file of this.assetFiles(info)) {
+      const before = this.readOptional(...file);
+      const after = before.replace(addressOf(from, "g"), `assets/${to}`);
+      if (after !== before) this.write(file, after);
+    }
+    if (info.icon === from) this.writeInfo({ ...info, icon: to });
+  }
+
+  renameAsset(from, given) {
+    const path = this.assetPath(from);
+    const extension = from.slice(from.lastIndexOf("."));
+    const label = line(given, "The name", 100);
+    const typed = label.toLowerCase().endsWith(extension) ? label.slice(0, -extension.length) : label;
+    if (!typed.trim()) throw new SiteError("Give it a name.");
+    const to = assetStem(typed) + extension;
+    if (to === from) return from;
+    if (existsSync(this.path("assets", to))) throw new SiteError(`There's already a file called ${to}.`, 409, "taken");
+    // First a copy, so that there's no moment in which something has no picture.
+    cpSync(path, this.path("assets", to), { preserveTimestamps: true });
+    this.pointAt(from, to);
+    rmSync(path);
+    return to;
+  }
+
+  /** Another file that was just added takes the place of this one. */
+  replaceAsset(from, to) {
+    const path = this.assetPath(from);
+    this.assetPath(to);
+    if (from === to) return;
+    this.pointAt(from, to);
     rmSync(path);
   }
 

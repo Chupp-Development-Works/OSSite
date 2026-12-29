@@ -27,15 +27,6 @@ a.look:hover, .card:has(.text > a:first-child:hover) .look { border-color: var(-
 .text small { font-size: .9375rem; color: var(--soft); }
 .text .live { color: var(--pick); font-size: .9375rem; }
 
-.more-menu { position: relative; }
-.more-menu summary { list-style: none; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 10px; cursor: pointer; }
-.more-menu summary::-webkit-details-marker { display: none; }
-.more-menu summary:hover, .more-menu[open] summary { background: var(--line); }
-.more-menu summary svg { width: 22px; height: 22px; stroke: currentColor; stroke-width: 3; stroke-linecap: round; }
-.more-menu div { position: absolute; right: 0; top: 44px; z-index: 4; min-width: 190px; padding: 6px; display: grid; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 40px #0b0f1640; }
-.more-menu div button { border: 0; background: none; text-align: left; font-weight: 500; }
-.more-menu div button:hover { background: var(--well); }
-
 .brand-look { display: grid; place-items: center; padding: 24px 24px 56px; font-size: 1.75rem; line-height: 1.2; text-align: center; }
 .brand-look img { max-width: 80%; max-height: 90px; }
 .dots { position: absolute; left: 20px; bottom: 18px; display: flex; gap: 8px; }
