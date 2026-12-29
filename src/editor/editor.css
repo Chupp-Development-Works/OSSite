@@ -109,6 +109,12 @@ a.button, label.button { display: inline-flex; align-items: center; justify-cont
 a.button:hover, label.button:hover { background: var(--well); }
 dialog .check { flex-wrap: wrap; }
 dialog .check small { flex-basis: 100%; padding-left: calc(1.15rem + 10px); }
+.switch input { appearance: none; flex: none; width: 36px; height: 22px; padding: 2px; border-radius: 11px; background: var(--line); cursor: pointer; transition: background .12s; }
+.switch input::before { content: ""; display: block; width: 16px; height: 16px; border-radius: 50%; background: var(--field); transition: translate .12s; }
+.switch input:checked { background: var(--pick); border-color: var(--pick); }
+.switch input:checked::before { background: var(--on); translate: 14px; }
+dialog .switch small { padding-left: 46px; }
+@media (prefers-reduced-motion: reduce) { .switch input, .switch input::before { transition: none; } }
 dialog a:not(.button) { color: var(--pick); }
 dialog > form > .buttons { position: sticky; bottom: 0; margin: 0 -32px -32px; padding: 18px 32px 28px; background: var(--card); }
 
@@ -246,7 +252,9 @@ aside #new-version:hover { background: #ffb3471f; color: #ffb347; }
 fieldset { border: 1px solid var(--line); border-radius: 12px; margin: 0; padding: 14px 16px; min-width: 0; }
 fieldset .check { font-weight: 600; }
 fieldset .set { display: grid; gap: 14px; padding-top: 14px; }
-fieldset .back { background: var(--well); border-radius: 8px; padding: 9px 12px; overflow-wrap: anywhere; }
+.copy { display: flex; align-items: start; gap: 10px; }
+.copy button { flex: none; }
+fieldset .back { flex: 1; min-width: 0; background: var(--well); border-radius: 8px; padding: 9px 12px; overflow-wrap: anywhere; }
 .found { display: flex; align-items: center; justify-content: space-between; gap: 16px; border-radius: 12px; padding: 14px 16px; background: color-mix(in srgb, var(--pick) 14%, var(--card)); }
 .found button { flex: none; }
 #scope { padding: 0 24px 18px; }

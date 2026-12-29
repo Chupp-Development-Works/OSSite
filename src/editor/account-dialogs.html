@@ -1,21 +1,21 @@
 <dialog id="dialog-sign-in" class="wide"><form method="dialog">
   <h2>Sign-in settings</h2>
   <div class="found" hidden><p></p><button type="button">Use it</button></div>
-  <label class="check"><input type="checkbox" name="open">Nobody has to sign in<small>Anyone who can reach this address can then change and publish your sites.</small></label>
+  <label class="check switch"><input type="checkbox" name="open">Nobody has to sign in<small>Anyone who can reach this address can then change and publish your sites.</small></label>
   <div class="ways">
     <label>The address people open<input name="url" placeholder="https://site.example.com" autocomplete="off" spellcheck="false"><small>Google and Discord need it, and Cloudflare's button on the sign-in page leads to it. It has to start with https://.</small></label>
-    <fieldset data-way="access"><label class="check"><input type="checkbox" name="accessOn"><span class="face"><img src="/sign-in/access.png" alt=""></span>Cloudflare</label>
+    <fieldset data-way="access"><label class="check switch"><input type="checkbox" name="accessOn"><span class="face"><img src="/sign-in/access.png" alt=""></span>Cloudflare</label>
       <div class="set"><p>For an address that's behind Cloudflare Access. Open OSSite there first, and it fills these in for you.</p>
         <div class="pair"><label>Team name<input name="team" autocomplete="off" spellcheck="false"></label></div>
         <label>Application AUD tag<input name="aud" autocomplete="off" spellcheck="false"></label></div></fieldset>
-    <fieldset data-way="google"><label class="check"><input type="checkbox" name="googleOn"><span class="face"><img src="/sign-in/google.svg" alt=""></span>Google</label>
-      <div class="set"><p>In <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Google Cloud</a>, make an OAuth client ID for a web application with this redirect URI:</p><code class="back"></code>
+    <fieldset data-way="google"><label class="check switch"><input type="checkbox" name="googleOn"><span class="face"><img src="/sign-in/google.svg" alt=""></span>Google</label>
+      <div class="set"><p>In <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Google Cloud</a>, make an OAuth client ID for a web application with this redirect URI:</p><div class="copy"><code class="back"></code><button type="button">Copy</button></div>
         <div class="pair even"><label>Client ID<input name="googleId" autocomplete="off" spellcheck="false"></label><label>Client secret<input name="googleSecret" type="password" autocomplete="off"></label></div></div></fieldset>
-    <fieldset data-way="discord"><label class="check"><input type="checkbox" name="discordOn"><span class="face"><img src="/sign-in/discord.svg" alt=""></span>Discord</label>
-      <div class="set"><p>In the <a href="https://discord.com/developers/applications" target="_blank" rel="noopener">Discord developer portal</a>, make an application. Under OAuth2, add this redirect:</p><code class="back"></code>
+    <fieldset data-way="discord"><label class="check switch"><input type="checkbox" name="discordOn"><span class="face"><img src="/sign-in/discord.svg" alt=""></span>Discord</label>
+      <div class="set"><p>In the <a href="https://discord.com/developers/applications" target="_blank" rel="noopener">Discord developer portal</a>, make an application. Under OAuth2, add this redirect:</p><div class="copy"><code class="back"></code><button type="button">Copy</button></div>
         <div class="pair even"><label>Client ID<input name="discordId" autocomplete="off" spellcheck="false"></label><label>Client secret<input name="discordSecret" type="password" autocomplete="off"></label></div></div></fieldset>
     <div id="allow"><p></p><button type="button">People</button></div>
-    <fieldset data-way="password"><label class="check"><input type="checkbox" name="passwordOn"><span class="face"><img src="/sign-in/icon.svg" alt=""></span>Password<small>People you've invited sign in with their email address and a password of their own.</small></label>
+    <fieldset data-way="password"><label class="check switch"><input type="checkbox" name="passwordOn"><span class="face"><img src="/sign-in/icon.svg" alt=""></span>Password<small>People you've invited sign in with their email address and a password of their own.</small></label>
       <div class="set"><label>New main password<input name="password" type="password" autocomplete="new-password" minlength="12"><small>At least 12 characters. It works without an email address, so keep it to yourself. Leave this empty to keep the one you have.</small></label></div></fieldset>
   </div>
   <p class="error" role="alert"></p>
@@ -27,7 +27,7 @@
   <p class="state" role="status"></p>
   <div class="news" hidden></div>
   <div class="how" hidden><p></p><pre><code></code></pre><button type="button">Copy</button></div>
-  <label class="check"><input type="checkbox" name="auto">Check once a day<small>OSSite asks GitHub for its list of versions. It sends nothing about you or your sites.</small></label>
+  <label class="check switch"><input type="checkbox" name="auto">Check once a day<small>OSSite asks GitHub for its list of versions. It sends nothing about you or your sites.</small></label>
   <p class="error" role="alert"></p>
   <div class="buttons"><button class="primary">Close</button></div>
 </form></dialog>

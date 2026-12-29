@@ -60,6 +60,11 @@ $("#open-sign-in").onclick = async () => {
     for (const way of ["google", "discord"]) dialog.querySelector(`[data-way=${way}] .back`).textContent = `${/^https?:/.test(address) ? address : `https://${address}`}/sign-in/${way}/callback`;
   };
   dialog.querySelector("form").oninput = draw;
+  for (const box of dialog.querySelectorAll(".copy")) {
+    const button = box.querySelector("button");
+    button.textContent = "Copy";
+    button.onclick = copyFrom(box.querySelector("code"), button);
+  }
   $("#allow button").onclick = () => openPeople((count) => {
     now.people = count;
     draw();

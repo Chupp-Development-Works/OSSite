@@ -3,6 +3,11 @@
 Copies of OSSite read this file to see if there's a newer version. Add each version at the top, with
 the same number as in `package.json`.
 
+## 0.13.1
+
+- **Sign-in settings** and **Updates** have real switches now, like OSBot's
+- Copy the redirect address for Google and Discord with one click
+
 ## 0.13.0
 
 - **Images**, in the sidebar, shows every image on a site, how large it is and where it's used
