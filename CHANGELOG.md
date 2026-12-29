@@ -3,6 +3,14 @@
 Copies of OSSite read this file to see if there's a newer version. Add each version at the top, with
 the same number as in `package.json`.
 
+## 0.14.0
+
+- Copy, cut and paste work from page to page and from site to site, with the styles and images that belong to them
+- Paste a screenshot, and it becomes an image on the page
+- Text from a document or website keeps its headings, lists, links, bold and italic, and takes on your site's look
+- Right-click anything on the page to cut, copy, paste, duplicate or delete it, or press Ctrl+D to duplicate
+- What you paste goes next to what's selected, and a column goes beside the others instead of under them
+
 ## 0.13.1
 
 - **Sign-in settings** and **Updates** have real switches now, like OSBot's

@@ -1,6 +1,7 @@
 import { setupAccount } from "./account.js";
 import { blocks } from "./blocks.js";
 import { START, WHERE, complete, contrast, firstColor, fonts, recolor } from "./brand.js";
+import { setupClipboard } from "./clipboard.js";
 import { setupColumns, spanOf, STEPS } from "./columns.js";
 import { $, api as shared, ApiError, ask, button, closeMenus, element, leave, leaving, list, menuOf, notice, openForm } from "./common.js";
 import { setupDropdowns } from "./dropdown.js";
@@ -348,17 +349,28 @@ function bringLooks(html) {
 /**
  * Styles for one thing are tied to its id. A copy gets ids and styles of its own, so changing it
  * later leaves the first one alone.
+ *
+ * @param {object} [options]
+ * @param {Record<string, { style: object, media: string, state: string }[]>} [options.styles] For something that isn't on this page: its styles.
+ * @param {boolean} [options.keep] It was taken away from where it was, so it can have the same id.
+ * @param {(from: string, to: string) => void} [options.was] Hears which id became which.
  */
-function freshCopy(html) {
+function freshCopy(html, { styles, keep = false, was: tell } = {}) {
   const { body } = new DOMParser().parseFromString(html, "text/html");
   for (const one of body.querySelectorAll("[id]")) {
     const was = one.id;
-    const own = rules().filter((rule) => rule.selectorsToString({ skipState: true }) === `#${was}`);
-    // An id that someone typed is a place that links lead to, so it stays.
-    if (!own.length && !AUTOMATIC.test(was)) continue;
+    const own = styles ? styles[was] ?? [] : rules().filter((rule) => rule.selectorsToString({ skipState: true }) === `#${was}`).map((rule) => ({ style: rule.getStyle(), media: rule.get("mediaText") || "", state: rule.get("state") || "" }));
+    const taken = styles && editor.Canvas.getDocument().getElementById(was);
+    // An id that someone typed is a place that links lead to, so it stays, but only once on a page.
+    if (!taken && (keep || (!own.length && !AUTOMATIC.test(was)))) {
+      for (const { style, media, state } of own) editor.Css.setIdRule(was, { ...style }, { mediaText: media, state });
+      tell?.(was, was);
+      continue;
+    }
     one.id = editor.Components.Component.getNewId();
+    tell?.(was, one.id);
     for (const link of body.querySelectorAll(`a[href="#${CSS.escape(was)}"]`)) link.setAttribute("href", `#${one.id}`);
-    for (const rule of own) editor.Css.setIdRule(one.id, { ...rule.getStyle() }, { mediaText: rule.get("mediaText") || "", state: rule.get("state") || "" });
+    for (const { style, media, state } of own) editor.Css.setIdRule(one.id, { ...style }, { mediaText: media, state });
   }
   return body.innerHTML.trim();
 }
@@ -523,7 +535,7 @@ editor.Commands.add("add-beside", () => {
   openTab("blocks");
 });
 const arrow = (path) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
-const TOOLS = { "tlb-move": "Drag", "tlb-clone": "Copy", "tlb-delete": "Delete" };
+const TOOLS = { "tlb-move": "Drag", "tlb-clone": "Duplicate", "tlb-delete": "Delete" };
 const tool = (command, title, label) => ({ command, label, named: true, attributes: { title } });
 editor.on("component:selected", (component) => {
   const tools = component.get("toolbar");
@@ -532,7 +544,7 @@ editor.on("component:selected", (component) => {
   const inPage = component.parent() === parts.page;
   // The header, the page and the footer stay, so tools for moving or deleting them do nothing.
   const fixed = Object.values(parts).includes(component);
-  const own = fixed ? [] : tools.filter((one) => typeof one.command === "string" || !inPage).map((one) => ({ ...one, named: true, attributes: { ...one.attributes, title: TOOLS[one.command] ?? "Select what it's in" } }));
+  const own = fixed ? [] : tools.filter((one) => typeof one.command === "string" || !inPage).map((one) => ({ ...one, command: one.command === "tlb-clone" ? "duplicate" : one.command, named: true, attributes: { ...one.attributes, title: TOOLS[one.command] ?? "Select what it's in" } }));
   const more = [];
   if (component === parts.header) {
     const locked = isLocked();
@@ -1130,14 +1142,7 @@ editor.onReady(async () => {
   }
   showOutlines();
   fit();
-  // Only the words come along. The other page's fonts, colors and headings would break this one.
-  editor.Canvas.getDocument().addEventListener("paste", (event) => {
-    if (!event.target.closest?.("[contenteditable=true]")) return;
-    event.preventDefault();
-    event.stopPropagation();
-    const words = event.clipboardData.getData("text/plain").trim();
-    editor.Canvas.getDocument().execCommand("insertHTML", false, escapeHtml(words).replace(/\r?\n(?:\r?\n)*/g, "<br>"));
-  }, true);
+  setupClipboard({ editor, parts, columns, base, api, rules, isKnown: (name) => chunks.has(name), bringLooks, freshCopy, addBlock, giveSection, partOfPage, upload, roomBetweenButtons, note, status, notice });
   editor.Canvas.getDocument().addEventListener("click", ({ target }) => {
     const empty = target.closest?.("[data-empty]");
     if (empty) return bringBack(empty === parts.header.getEl() ? "header" : "footer");

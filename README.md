@@ -13,7 +13,7 @@ Make as many sites as you like. Each one is a plain folder of files. You can rea
 - [What it does](#what-it-does)
 - [Install](#install): [on your computer](#on-your-computer), [with Docker](#with-docker), [on a server](#on-a-server), [first steps](#first-steps)
 - [Your sites](#your-sites): [brands](#brands)
-- [Edit your site](#edit-your-site): [build a page](#build-a-page), [branding](#branding), [images](#images), [dark and light theme](#dark-and-light-theme), [pages](#pages), [menu](#menu), [header and footer](#header-and-footer), [styles](#styles), [images](#images), [your own code](#your-own-code)
+- [Edit your site](#edit-your-site): [build a page](#build-a-page), [copy and paste](#copy-and-paste), [branding](#branding), [images](#images), [dark and light theme](#dark-and-light-theme), [pages](#pages), [menu](#menu), [header and footer](#header-and-footer), [styles](#styles), [your own code](#your-own-code)
 - [Your site's folder](#your-sites-folder)
 - [Export it](#export-it)
 - [Publish to Cloudflare Pages](#publish-to-cloudflare-pages)
@@ -103,7 +103,7 @@ It makes a password, prints the address to open, and starts by itself with the s
 
 1. **Make a site.** Select **New site** and give it a name.
 2. **Make it yours.** **Branding** has your site's name, logo, favicon, colors and fonts.
-3. **Change the text.** Double-click any text on the page. When you paste, only the words come along.
+3. **Change the text.** Double-click any text on the page.
 4. **Add something.** On the **Add** tab, click a layout such as **Two columns**, and then what goes in it.
 5. **Add a page.** Select **Add** next to **Pages**. It goes in the menu too, if you leave that on.
 6. **Look at it.** **Preview** opens your site in a new tab, the way visitors see it.
@@ -161,6 +161,14 @@ Select a section to move it up or down, copy it, or add an empty one below it.
 
 If you'd rather start from something finished, open **Ready-made** at the bottom of the **Add** tab. **Ready-made pages**, under it, fills a whole page. The words, numbers and prices in them are only examples, so replace all of them before you publish.
 
+### Copy and paste
+
+Select something and press Ctrl+C to copy it, Ctrl+X to cut it, or Ctrl+D to duplicate it. On a Mac, use Command. Ctrl+V pastes it after what's selected. The same choices are behind the right mouse button. To take several things at once, hold Shift while you select them.
+
+- **On another page or site:** what you copied comes with its own styles and images. Colors and fonts that belong to the site as a whole are those of the site you paste on. It works between the sites in one OSSite, also in different tabs.
+- **Text from elsewhere:** headings, lists, links, bold and italic come along. Fonts, sizes and colors don't, so it looks like the rest of your site.
+- **Screenshots and images:** they're added to the site's [images](#images). An empty image that's selected gets the picture.
+
 ### Sizes
 
 Select something, and drag the handle on its left or right edge. It moves over the same 12 steps, and columns that touch share their edge. Sections have a handle for the room in them, and pictures have one in the corner for their own size. For text, the toolbar has a small and a big **A**. What you change on a wide screen gets a fitting size on phones.
@@ -185,6 +193,14 @@ The font Hanken Grotesk is copied to your site's folder when you choose it, with
 
 ### Images
 
+Drop an **Image** block on the page and choose a file. It's copied to your site's folder. The **Options** tab has the rest:
+
+- **Choose a picture** takes another one.
+- **Describe it** is for people who can't see it.
+- **Goes to when clicked** makes it a link, to a page or any address.
+
+JPEG and PNG pictures larger than 2400 pixels get smaller when you add them, and so do JPEGs of more than about 700 KB. That keeps your pages fast, and leaves out where a photo was taken. Your own file stays as it is. Until you choose a picture, the empty spot isn't on your website.
+
 **Images**, in the sidebar, has every image you've added to this site, with its size and the places that use it. Select a page's name to go there. Add images with the button, or drop them on the window. The dots under an image have the rest:
 
 - **Replace** puts another image in its place, everywhere it's used.
@@ -192,7 +208,7 @@ The font Hanken Grotesk is copied to your site's folder when you choose it, with
 - **Download** gives you the file.
 - **Delete** only works for an image that isn't used. **Not used** lists those, and can delete all of them at once.
 
-Replacing and deleting can't be undone. Large photos are made smaller when you add them.
+Replacing and deleting can't be undone.
 
 ### Dark and light theme
 
@@ -247,16 +263,6 @@ At the top, choose what your changes apply to:
 With **Tablet** or **Phone** chosen in the top bar, your changes only apply to screens of that size and smaller.
 
 **Exact settings** has every size in pixels, and more. For anything it can't do, write your own CSS in **Site settings**. That's kept in its own file, and wins over the tab.
-
-### Images
-
-Drop an **Image** block on the page and choose a file. It's copied to your site's folder. The **Options** tab has the rest:
-
-- **Choose a picture** takes another one.
-- **Describe it** is for people who can't see it.
-- **Goes to when clicked** makes it a link, to a page or any address.
-
-JPEG and PNG pictures larger than 2400 pixels get smaller when you add them, and so do JPEGs of more than about 700 KB. That keeps your pages fast, and leaves out where a photo was taken. Your own file stays as it is. Until you choose a picture, the empty spot isn't on your website.
 
 ### Your own code
 

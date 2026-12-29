@@ -443,3 +443,10 @@ dialog.widest .buttons { margin-top: auto; }
 #images .places { display: flex; flex-wrap: wrap; gap: 0 10px; }
 #images .places button { border: 0; background: none; padding: 0; min-height: 0; color: var(--pick); font-weight: 400; font-size: .9375rem; text-decoration: underline; }
 #no-images { align-self: center; text-align: center; color: var(--soft); font-weight: 400; }
+
+/* The menu behind the right mouse button */
+#click-menu { inset: auto; margin: 0; min-width: 210px; padding: 6px; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 40px #0b0f1640; }
+#click-menu:popover-open { display: grid; }
+#click-menu button { display: flex; align-items: center; justify-content: space-between; gap: 24px; border: 0; background: none; text-align: left; font-weight: 500; }
+#click-menu button:hover:not(:disabled), #click-menu button:focus-visible { background: var(--well); }
+#click-menu kbd { font: inherit; font-size: .875rem; color: var(--soft); }

@@ -22,6 +22,7 @@ const { version, repository } = JSON.parse(file("../package.json"));
 const EDITOR_FILES = {
   "/editor/editor.js": "./editor/editor.js",
   "/editor/account.js": "./editor/account.js",
+  "/editor/clipboard.js": "./editor/clipboard.js",
   "/editor/common.js": "./editor/common.js",
   "/editor/home.js": "./editor/home.js",
   "/editor/home.css": "./editor/home.css",
