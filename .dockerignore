@@ -6,3 +6,4 @@ data
 test
 docs/*.png
 node_modules
+docs/*.gif

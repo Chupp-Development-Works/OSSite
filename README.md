@@ -6,7 +6,7 @@ An open source website builder that runs on your own computer. Drag blocks onto 
 
 Make as many sites as you like. Each one is a plain folder of files. You can read it, change it by hand, keep it in Git, and fork someone else's. OSSite works without an internet connection until you publish.
 
-![The editor, with the list of pages, the page being edited and the blocks to add](docs/editor.png)
+![A demo of OSSite: a site is opened, its heading is changed, a picture goes behind the first section, an image is dragged in, the colors and font change, and it's shown on a phone and in a dark theme](docs/demo.gif)
 
 ## Contents
 
@@ -125,6 +125,8 @@ A brand is a logo and favicon with their colors, fonts and sizes. To make one, o
 Each site gets a copy of the brand. If you change the brand later, choose it again on the sites that should change too. To change a brand, save it again under the same name.
 
 ## Edit your site
+
+![The editor, with the list of pages, the page being edited and the blocks to add](docs/editor.png)
 
 | Tab | What you can do |
 | --- | --- |
